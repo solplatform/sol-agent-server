@@ -17,22 +17,11 @@ logger = setup_logger("solagent.rag")
 class RAGEngine:
     def __init__(self):
         self.embeddings = SentenceTransformerEmbeddings(
-            model_name='paraphrase-multilingual-MiniLM-L12-v2'
+            model_name='all-MiniLM-L6-v2'
         )
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=800,
-            chunk_overlap=150,
-            separators=[
-                '\n\n',    # пустые строки (заголовки разделов)
-                '\n',      # новые строки
-                '。',      # китайская точка
-                '！？',     # китайские знаки препинания
-                '…',       # многоточие
-                '—',       # тире
-                ' | ',     # разделитель
-                ' ',       # пробел
-                ''         # символ за символом
-            ]
+            chunk_overlap=150
         )
         self._db_cache: dict[str, Chroma] = {}
 
@@ -153,39 +142,15 @@ class RAGEngine:
             k=4
         )
         if not results:
-            return 'В базе знаний не найдено результатов.'
+            return 'No results found in knowledge base.'
         context_parts = []
         for doc, score in results:
             context_parts.append(
-                f'[Релевантность: {score:.2f}]{chr(10)}{doc.page_content}'
+                f'[Relevance: {score:.2f}]{chr(10)}{doc.page_content}'
             )
         context = f'{chr(10)}{chr(10)}---{chr(10)}{chr(10)}'.join(context_parts)
-        
-        # Определяем язык вопроса и формируем промпт
-        question_lower = question.lower()
-        # Простой эвристический анализ языка
-        russian_markers = sum(1 for c in question if ord(c) > 0x0400 and ord(c) < 0x0500)
-        english_markers = sum(1 for c in question if 'a' <= c.lower() <= 'z')
-        
-        if russian_markers > english_markers:
-            # Русский язык
-            system_prompt = (
-                f'Вы — эксперт по домену {domain_name}. '
-                'Отвечайте только на основе предоставленного контекста. '
-                'Если в контексте нет ответа, напишите: "В предоставленной базе знаний нет информации по этому вопросу." '
-                'Отвечайте на том же языке, на котором задан вопрос.'
-            )
-            user_message = f'Контекст из базы знаний:{chr(10)}{chr(10)}{context}{chr(10)}{chr(10)}Вопрос: {question}'
-        else:
-            # Английский или другой
-            system_prompt = (
-                f'You are a {domain_name} domain assistant. '
-                'Answer only from the provided context. '
-                'If the context does not contain an answer, say: "No information found in the knowledge base." '
-                'Answer in the same language as the question.'
-            )
-            user_message = f'Context from knowledge base:{chr(10)}{chr(10)}{context}{chr(10)}{chr(10)}Question: {question}'
-        
+        system_prompt = f'You are a {domain_name} domain assistant. Answer only from context.'
+        user_message = f'Context:{chr(10)}{chr(10)}{context}{chr(10)}{chr(10)}Question: {question}'
         from app.llm.client import generate_answer
         return generate_answer(
             api_key=api_key,
