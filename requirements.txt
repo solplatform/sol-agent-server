@@ -12,3 +12,4 @@ unstructured
 markdown
 pypdf
 openai
+langdetect
