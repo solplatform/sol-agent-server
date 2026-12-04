@@ -2,18 +2,23 @@ from pydantic import BaseModel
 
 
 class ChatRequest(BaseModel):
-    message: str
-    domain: str = "flexisip"
-    
-    # Параметры LLM (передаёт пользователь)
-    api_key: str
-    model: str = "gpt-4o-mini"
-    base_url: str | None = None   # если None — будет https://api.openai.com/v1
+    """Запрос к RAG-движку (только retrieval)."""
+    domain: str
+    question: str
+    k: int = 4
+
+
+class Chunk(BaseModel):
+    """Чанк из базы знаний."""
+    text: str
+    source: str
+    score: float
 
 
 class ChatResponse(BaseModel):
-    answer: str
+    """Ответ RAG-движка — только chunks, без LLM."""
     domain: str
+    chunks: list[Chunk]
 
 
 class DomainsResponse(BaseModel):

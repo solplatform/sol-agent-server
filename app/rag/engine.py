@@ -130,32 +130,30 @@ class RAGEngine:
         if domain_name in self._db_cache:
             del self._db_cache[domain_name]
 
-    def ask(self, domain_name: str, question: str, api_key: str, model: str = 'gpt-4o-mini', base_url: str | None = None) -> str:
+    def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:
+        """
+        Поиск по базе знаний.
+        
+        Возвращает список чанков с релевантностью.
+        """
         domain_path = self._get_domain_path(domain_name)
         db_path = domain_path / 'chroma_db'
         if db_path.exists():
             db = self.load_domain_existing(domain_name)
         else:
             db = self.load_domain(domain_name)
+        
         results = db.similarity_search_with_relevance_scores(
             query=question,
-            k=4
+            k=k
         )
-        if not results:
-            return 'No results found in knowledge base.'
-        context_parts = []
+        
+        chunks = []
         for doc, score in results:
-            context_parts.append(
-                f'[Relevance: {score:.2f}]{chr(10)}{doc.page_content}'
-            )
-        context = f'{chr(10)}{chr(10)}---{chr(10)}{chr(10)}'.join(context_parts)
-        system_prompt = f'You are a {domain_name} domain assistant. Answer only from context.'
-        user_message = f'Context:{chr(10)}{chr(10)}{context}{chr(10)}{chr(10)}Question: {question}'
-        from app.llm.client import generate_answer
-        return generate_answer(
-            api_key=api_key,
-            model=model,
-            base_url=base_url,
-            system_prompt=system_prompt,
-            user_message=user_message
-        )
+            chunks.append({
+                'text': doc.page_content,
+                'source': doc.metadata.get('source', 'unknown'),
+                'score': round(score, 4),
+            })
+        
+        return chunks

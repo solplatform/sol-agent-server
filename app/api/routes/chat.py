@@ -31,8 +31,12 @@ def invalidate_rag_cache(domain_name: str) -> None:
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    """Chat endpoint. Checks domain, searches knowledge base, generates answer via LLM."""
-    logger.info(f"Chat request: domain={request.domain}, message={request.message[:50]}...")
+    """
+    RAG retrieval endpoint.
+    
+    Возвращает chunks из базы знаний. LLM генерирует ответ на фронте.
+    """
+    logger.info(f"Chat request: domain={request.domain}, question={request.question[:50]}...")
     
     # Check if domain exists
     if not domain_exists(request.domain):
@@ -45,18 +49,16 @@ async def chat(request: ChatRequest):
         # Get RAG engine for domain
         rag = _get_rag_engine(request.domain)
         
-        # Search for answer and generate via LLM
-        answer = rag.ask(
+        # Search for relevant chunks
+        chunks = rag.search(
             request.domain,
-            request.message,
-            api_key=request.api_key,
-            model=request.model,
-            base_url=request.base_url
+            request.question,
+            k=request.k
         )
         
         return ChatResponse(
-            answer=answer,
-            domain=request.domain
+            domain=request.domain,
+            chunks=chunks
         )
     except FileNotFoundError as e:
         # No .md files or knowledge base
@@ -64,9 +66,6 @@ async def chat(request: ChatRequest):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e)
         )
-    except HTTPException:
-        # Re-raise LLM errors as-is
-        raise
     except Exception as e:
         # Error during search
         logger.error(f"RAG error: {e}")

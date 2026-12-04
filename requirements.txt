@@ -11,4 +11,4 @@ sentence-transformers
 unstructured
 markdown
 pypdf
-openai
+pysqlite3-binary

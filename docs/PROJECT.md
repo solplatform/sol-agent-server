@@ -6,7 +6,7 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
 
 **Стек:**
 - **Клиент:** Flutter (Dart) — Linux, Android, iOS, Web
-- **Сервер:** Python 3.12 + FastAPI — RAG, ChromaDB, LLM
+- **Сервер:** Python 3.12 + FastAPI — RAG, ChromaDB
 - **SSH:** dartssh2 — терминал и управление серверами
 
 ---
@@ -45,109 +45,46 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
 
 ---
 
-## Структура проекта
+## Архитектура сервера (Тонкий сервер)
+
+Сервер — **только RAG retrieval**. Никаких LLM-вызовов, SSH или tools на бэкенде.
 
 ```
-sol-agent/                  # Flutter-клиент
-├── lib/
-│   ├── main.dart           # Точка входа
-│   ├── app.dart            # MaterialApp, Router, Localization
-│   ├── core/
-│   │   ├── router/
-│   │   │   └── app_router.dart   # GoRouter: /, /chat, /servers, /settings
-│   │   ├── theme/
-│   │   │   └── app_theme.dart    # FlexColorScheme, dark/light mode
-│   │   ├── network/
-│   │   │   ├── api_provider.dart # Dio с API-ключом и allowed hosts
-│   │   │   └── secure_storage_provider.dart  # flutter_secure_storage
-│   │   └── localization/
-│   ├── features/
-│   │   ├── chat/
-│   │   │   ├── chat_screen.dart      # UI чата с Markdown
-│   │   │   ├── chat_provider.dart    # Riverpod: messages, loading, retrieval
-│   │   │   ├── chat_service.dart     # LLM API calls (OpenAI-compatible)
-│   │   │   └── backend_service.dart  # RAG retrieval → /api/chat
-│   │   ├── settings/
-│   │   │   ├── settings_screen.dart  # Настройки: API-ключ, модель, тема, язык
-│   │   │   └── settings_provider.dart # State: API keys, model, theme, locale
-│   │   └── servers/                  # SSH-модуль
-│   ├── screens/servers/
-│   │   ├── servers_screen.dart       # Список серверов
-│   │   └── server_terminal_screen.dart # SSH-терминал (xterm)
-│   ├── ssh/
-│   │   ├── key_generator.dart        # RSA/ED25519 генерация ключей
-│   │   ├── key_storage.dart          # Сохранение ключей в secure storage
-│   │   ├── host_key_store.dart       # Кэш хост-ключей SSH
-│   │   ├── ssh_bootstrap_service.dart# Автоматическая установка ключа на сервер
-│   │   ├── ssh_client_service.dart   # SSH-клиент (dartssh2)
-│   │   ├── ssh_errors.dart           # Маппинг ошибок SSH
-│   │   └── ssh_bootstrap_result.dart # Результат bootstrap
-│   ├── data/
-│   │   └── server_profile_store.dart # Хранение профилей серверов
-│   ├── models/
-│   │   └── server_profile.dart       # Модель профиля сервера
-│   └── l10n/
-│       ├── app_en.arb                # Английская локализация
-│       ├── app_ru.arb                # Русская локализация
-│       └── app_localizations.dart    # Сгенерированные классы
-├── pubspec.yaml
-└── l10n.yaml
-
-sol-agent-server/           # Python-бэкенд (FastAPI)
-├── app/
-│   ├── main.py             # FastAPI app, CORS, middleware
-│   ├── config.py           # pydantic-settings (.env)
-│   ├── core/
-│   │   ├── logging.py      # Console + RotatingFileHandler
-│   │   └── security.py     # X-API-Key verification
-│   ├── api/routes/
-│   │   ├── health.py       # GET /api/health
-│   │   ├── domains.py      # GET /api/domains
-│   │   ├── chat.py         # POST /api/chat — RAG + LLM
-│   │   └── upload.py       # POST /api/upload — admin-only
-│   ├── domains/manager.py  # Список/проверка доменов
-│   ├── models/schemas.py   # Pydantic схемы
-│   ├── rag/engine.py       # RAG: split → embed → ChromaDB → search
-│   └── llm/client.py       # OpenAI-compatible API wrapper
-├── domains/{name}/
-│   ├── documents/          # Загруженные файлы (.md, .pdf)
-│   └── chroma_db/          # Векторная БД ChromaDB
-├── scripts/
-│   └── index_domain.py     # CLI для индексации доменов
-├── .env                    # APP_NAME, DEBUG, HOST, PORT
-├── requirements.txt
-└── start-dev.sh
+app/
+├── main.py              # FastAPI app, CORS, middleware
+├── config.py            # pydantic-settings (.env)
+├── core/
+│   ├── logging.py       # Console + RotatingFileHandler
+│   └── security.py      # X-API-Key verification
+├── api/routes/
+│   ├── health.py        # GET /api/health
+│   ├── domains.py       # GET /api/domains
+│   └── chat.py          # POST /api/chat — RAG retrieval only
+├── domains/manager.py   # Список/проверка доменов
+├── models/schemas.py    # Pydantic схемы
+├── rag/engine.py        # RAG: split -> embed -> ChromaDB -> search
+└── __init__.py          # pysqlite3 monkey-patch
 ```
 
----
+### API Endpoints
 
-## API Сервера
-
-### Health Check
+**Health Check**
 ```
 GET /api/health
 → {"status": "ok"}
 ```
 
-### RAG Chat
+**RAG Chat**
 ```
 POST /api/chat
 Body: {"domain": "flexisip", "question": "...", "k": 4}
 → {"domain": "flexisip", "chunks": [{"text", "source", "score"}]}
 ```
 
-### Domains
+**Domains**
 ```
 GET /api/domains
-→ [{"name": "flexisip", "description": "...", "documents": [...]}]
-```
-
-### Upload (admin-only)
-```
-POST /api/upload
-Header: X-API-Key: <admin_key>
-Body: multipart/form-data
-→ {"uploaded": [...]}
+→ {"domains": ["flexisip"]}
 ```
 
 ---
@@ -174,52 +111,61 @@ Body: multipart/form-data
 [Поиск] similarity_search_with_relevance_scores(k=4)
     │
     ▼
-[LLM] system prompt + контекст + question, temperature=0.3
+[Ответ] chunks → клиент генерирует ответ через LLM
 ```
 
 ---
 
-## Клиент: Backend URL
+## Структура домена
+
+```
+domains/{name}/
+├── documents/     # Загруженные файлы (.md, .pdf)
+├── chroma_db/     # Векторная БД ChromaDB
+├── logs/          # Логи индексации
+└── README.md      # Описание домена
+```
+
+---
+
+## Индексация доменов
+
+```bash
+# Один домен
+python scripts/index_domain.py --domain flexisip
+
+# Все домены
+python scripts/index_domain.py --all
+
+# Dry-run (только показать, без записи)
+python scripts/index_domain.py --domain flexisip --dry-run
+```
+
+---
+
+## Клиент (Flutter)
+
+### Backend URL
 
 | Режим | URL | Где |
 |-------|-----|-----|
 | Debug | `https://dev.solplatform.pro` | Nginx → локальная машина:8000 |
 | Release | `https://api.solplatform.pro` | Nginx → сервер:8002 |
 
-Реализовано в `SettingsNotifier.effectiveBackendUrl`:
-```dart
-static String get effectiveBackendUrl {
-  if (kDebugMode) {
-    return 'https://dev.solplatform.pro';
-  }
-  return 'https://api.solplatform.pro';
-}
-```
+### SSH-модуль (Фаза 3)
+- Генерация ключей (RSA/ED25519)
+- Хранение в secure storage
+- Bootstrap на сервере
+- Терминал (xterm + dartssh2)
 
----
-
-## SSH-модуль
-
-### Flow bootstrap ключа
-```
-1. Генерация ключа (RSA/ED25519) → secure storage
-2. Подключение к серверу по паролю
-3. Копирование публичного ключа в ~/.ssh/authorized_keys
-4. Проверка логина по ключу
-5. Удаление пароля из secure storage
-```
-
-### Экраны
-- **ServersScreen** — список серверов, добавление/редактирование
-- **ServerTerminalScreen** — SSH-терминал (xterm.js) с поддержкой цветной подсветки
-
----
-
-## Локализация
-
-- ARB-файлы: `lib/l10n/app_en.arb`, `lib/l10n/app_ru.arb`
-- Генерация: `flutter gen-l10n` (через l10n.yaml)
-- Использование: `AppLocalizations.of(context)!`
+### Tools и HITL (Фаза 4)
+- `read_file` — безопасный
+- `write_file` — опасный (HITL)
+- `systemctl_status` — безопасный
+- `systemctl_restart` — опасный (HITL)
+- `get_logs` — безопасный
+- `check_ports` — безопасный
+- `validate_config` — безопасный
 
 ---
 
@@ -250,3 +196,17 @@ flutter run -d linux --release  # Release
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+---
+
+## Статус фаз
+
+| Фаза | Описание | Статус |
+|------|----------|--------|
+| 1 | Мульти-доменная архитектура | ✅ Закрыта |
+| 2 | Первый домен Flexisip (RAG) | ✅ Закрыта |
+| 3 | SSH-клиент и tools во Flutter | 🟡 В процессе |
+| 4 | Агент на фронте (LLM function-calling) | ⬜ Не начата |
+| 5 | Админ-часть (обучение) | ⬜ Не начата |
+| 6 | Flutter-приложение (улучшение UX) | ⬜ Не начата |
+| 7 | Универсальность | ⬜ Не начата |
