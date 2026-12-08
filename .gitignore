@@ -19,4 +19,4 @@ logs/*.log
 
 # Domain knowledge base artifacts
 domains/*/chroma_db/
-domains/*/logs/ingest.log
+domains/*/logs/
