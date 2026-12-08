@@ -17,7 +17,7 @@ logger = setup_logger("solagent.rag")
 class RAGEngine:
     def __init__(self):
         self.embeddings = SentenceTransformerEmbeddings(
-            model_name='all-MiniLM-L6-v2'
+            model_name='BAAI/bge-m3'
         )
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=800,
