@@ -46,26 +46,26 @@ class RAGEngine:
             return f'[PDF parse error: {e}]'
 
     def _collect_documents(self, domain_path: Path) -> list[Document]:
+        """Собрать все .md и .pdf файлы в домене рекурсивно (без дублей).
+
+        domain_path.rglob рекурсивно обходит корень домена И все подпапки
+        (включая documents/), поэтому отдельный обход docs_dir не нужен.
+        """
         documents = []
-        search_dirs = [domain_path]
-        docs_dir = domain_path / 'documents'
-        if docs_dir.exists():
-            search_dirs.append(docs_dir)
-        for search_dir in search_dirs:
-            for md_file in sorted(search_dir.rglob('*.md')):
-                text = md_file.read_text(encoding='utf-8')
-                rel_path = str(md_file.relative_to(domain_path))
-                documents.append(Document(
-                    page_content=text,
-                    metadata={'source': rel_path}
-                ))
-            for pdf_file in sorted(search_dir.rglob('*.pdf')):
-                text = self._parse_pdf(pdf_file)
-                rel_path = str(pdf_file.relative_to(domain_path))
-                documents.append(Document(
-                    page_content=text,
-                    metadata={'source': rel_path}
-                ))
+        for md_file in sorted(domain_path.rglob('*.md')):
+            text = md_file.read_text(encoding='utf-8')
+            rel_path = str(md_file.relative_to(domain_path))
+            documents.append(Document(
+                page_content=text,
+                metadata={'source': rel_path}
+            ))
+        for pdf_file in sorted(domain_path.rglob('*.pdf')):
+            text = self._parse_pdf(pdf_file)
+            rel_path = str(pdf_file.relative_to(domain_path))
+            documents.append(Document(
+                page_content=text,
+                metadata={'source': rel_path}
+            ))
         return documents
 
     def load_domain(self, domain_name: str) -> Chroma:
