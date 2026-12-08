@@ -11,3 +11,8 @@
 2026-11-25 16:11:28,258 - INFO - domain=flexisip files=14 (dry-run, без записи)
 2026-11-25 16:11:37,245 - INFO - Reindexed domain 'flexisip': 14 files -> 16 chunks in 1.64s
 2026-11-25 16:11:47,404 - INFO - Reindexed domain 'flexisip': 14 files -> 16 chunks in 1.90s
+2026-12-04 09:27:32,376 - INFO - Reindexed domain 'flexisip': 14 files -> 16 chunks in 0.82s
+2026-12-07 21:11:51,920 - INFO - Reindexed domain 'flexisip': 18 files -> 20 chunks in 1.14s
+2026-12-07 21:38:59,886 - INFO - Reindexed domain 'flexisip': 14 files -> 16 chunks in 0.88s
+2026-12-07 22:24:23,149 - INFO - Reindexed domain 'flexisip': 10 files -> 12 chunks in 0.80s
+2026-12-08 06:08:46,631 - INFO - Reindexed domain 'flexisip': 9 files -> 11 chunks in 0.80s
