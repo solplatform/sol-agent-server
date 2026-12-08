@@ -208,11 +208,47 @@ Pin **Flexisip 2.6.x**. Edge 2.7 alpha в lab давал process restart на in
 
 ## 6. xmobile-admin
 
-### 6.1. Бинарник и unit
+### 6.1. Исходники, сборка и unit
+
+Публичный исходный код (минимальное дерево для сборки):
+
+```text
+https://github.com/solplatform/xmobile-admin
+```
+
+На сервере (нужны Git и Go, версия не ниже указанной в `go.mod`):
+
+```bash
+git clone https://github.com/solplatform/xmobile-admin.git
+cd xmobile-admin
+# linux/amd64 — типичный VPS
+go build -o xmobile-admin ./cmd/server
+# если main-пакет в другом path — см. README репозитория
+
+sudo install -d -m 755 /opt/xmobile/admin
+sudo install -m 755 xmobile-admin /opt/xmobile/admin/xmobile-admin
+```
+
+Обновление версии:
+
+```bash
+cd xmobile-admin
+git pull
+go build -o xmobile-admin ./cmd/server
+sudo install -m 755 xmobile-admin /opt/xmobile/admin/xmobile-admin
+sudo systemctl restart xmobile-admin
+```
+
+Либо скачать готовый бинарник из [Releases](https://github.com/solplatform/xmobile-admin/releases), если артефакт выложен.
+
+**Runtime**
 
 - Слушает `:8092`, user `xmobile`, env-файл с `MYSQL_DSN`, путями TLS и geo.
 - Подключить **тот же** register-env каталога (EnvironmentFile), без копии access hash в admin-env.
 - TLS: leaf SAN=domain; права чтения cert/key у `xmobile` (лучше те же файлы, что у Flexisip).
+- Systemd unit: `ExecStart=/opt/xmobile/admin/xmobile-admin`, `Restart=on-failure`.
+
+Секреты и lab-seed в публичный репозиторий **не** входят — только example-конфиги и код.
 
 ### 6.2. Geo (Sypex) — IP → город для рекламы
 
@@ -326,79 +362,58 @@ curl -fsS http://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries | head
 
 ## 7. Push (FCM) — серверная часть
 
-Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service account JSON (приватный ключ Google), Python `google-auth` на хосте, модуль Push в `flexisip.conf`, и чтобы JSON **существовал на диске/tmpfs до старта** Flexisip.
+Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service account JSON, Python `google-auth` на хосте, модуль Push в `flexisip.conf`, и JSON **в tmpfs до старта** Flexisip.
 
-Клиентская сторона (APK, `pn-prid` в REGISTER) здесь не разбирается — только узел.
+Клиентская сторона (APK, `pn-prid`) здесь не разбирается.
 
-### 7.1. Что такое service account JSON
+### 7.1. Service account JSON
 
-Это JSON ключа service account Firebase/Google Cloud (поля вроде `type`, `project_id`, `private_key`, `client_email`, …).  
-**Project number** (числовой, не `project_id`) — первый сегмент в `firebase-service-accounts` (см. Firebase Console → Project settings).
+JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `private_key`, `client_email`, …).  
+**Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts` (Firebase Console → Project settings).
 
-Два способа положить JSON на узел:
+Ключ на узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается с Admin/каталога и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
 
-| Способ | Когда |
-|--------|--------|
-| **A. Каталог → Admin → файл** | JSON хранится в каталоге; узел забирает через Admin internal API при boot |
-| **B. Файл вручную** | Кладете JSON на узел сами (scp/ansible), без API |
+Источник JSON:
 
-В обоих случаях Flexisip читает **локальный путь к файлу**, не URL.
+- Admin: `GET /internal/firebase-key?domain=<identity-domain>`  
+  Заголовок: `X-Access-Hash: <hash из register-env узла>`  
+  → `200`, body = сырой JSON.
 
-### 7.2. Куда класть файл: диск vs tmpfs
+Зависимости: Admin запущен; в каталоге для domain есть firebase-key; hash и Admin URL доступны скрипту fetch (register-env).
 
-| Размещение | Путь (пример) | Переживает reboot | Риск |
-|------------|---------------|-------------------|------|
-| **Постоянный диск** | `/etc/flexisip/secrets/firebase-service-account.json` | да | файл с private key на диске — только root/flexisip, mode `600` |
-| **tmpfs (`/dev/shm`)** | `/dev/shm/firebase-service-account.json` | **нет** | после reboot файл пустой, пока его снова не скачают |
+### 7.2. Tmpfs: путь и смысл
 
-Рекомендуемые схемы:
+| Параметр | Значение |
+|----------|----------|
+| Путь на хосте | `/dev/shm/firebase-service-account.json` |
+| Тип ФС | tmpfs (RAM) |
+| После reboot | файл **исчезает** — его снова создаёт boot-скрипт |
+| Права | `chmod 600`, владелец = user процесса Flexisip (или readable им) |
 
-1. **Диск (проще ops):** один раз положить JSON, права зафиксировать, Flexisip всегда видит файл после reboot.  
-2. **tmpfs + oneshot на boot (меньше следа на диске):** каждый boot — fetch с Admin/каталога в `/dev/shm`, затем старт Flexisip. Без oneshot push после reboot мёртв.
+Зачем tmpfs: private key не лежит на постоянном диске между перезагрузками; меньше следа в backup/snapshot диска. Цена — **обязательный** fetch при каждом boot **до** старта proxy.
 
 Не коммитить JSON в git. Не world-readable.
 
 ```bash
-# Вариант «диск»
-install -d -m 700 /etc/flexisip/secrets
-# … получить JSON в этот каталог …
-chown flexisip:flexisip /etc/flexisip/secrets/firebase-service-account.json   # или user процесса proxy
-chmod 600 /etc/flexisip/secrets/firebase-service-account.json
-```
-
-### 7.3. Получение JSON через Admin (способ A)
-
-Admin проксирует каталог:
-
-`GET /internal/firebase-key?domain=<identity-domain>`  
-Заголовок: `X-Access-Hash: <hash из register-env узла>`  
-Успех: `200`, body = сырой JSON service account.
-
-Зависимости на узле:
-
-- xmobile-admin запущен, знает URL каталога и access hash (**тот же** register-env, что у агента каталога);
-- в каталоге для domain загружен firebase-key;
-- hash и Admin URL доступны скрипту fetch (env или `/etc/…-dns-register.env`).
-
-Пример fetch (идея; путь/env — операторские):
-
-```bash
-DOMAIN="<identity-domain>"
-TARGET="/dev/shm/firebase-service-account.json"   # или /etc/flexisip/secrets/…
-
-# ADMIN_URL и HASH из register-env / env
-curl -sf -m 10   -H "X-Access-Hash: ${HASH}"   "${ADMIN_URL}/internal/firebase-key?domain=${DOMAIN}"   -o "$TARGET"
+TARGET=/dev/shm/firebase-service-account.json
+curl -sf -m 10 \
+  -H "X-Access-Hash: ${HASH}" \
+  "${ADMIN_URL}/internal/firebase-key?domain=${DOMAIN}" \
+  -o "$TARGET"
 chmod 600 "$TARGET"
-# chown под user Flexisip, если процесс не root
+# chown под user Flexisip при необходимости
 ```
 
-Ошибки Admin: `400` нет domain; `503` нет DNS URL / каталог недоступен — Flexisip без файла push не отправит.
+Пустой ответ или ошибка curl → **не** стартовать Flexisip (push будет сломан тихим auth error).
 
-### 7.4. Не потерять ключ после reboot
+### 7.3. Подхват после перезагрузки сервера
 
-**Схема disk:** ничего дополнительно — файл на `/etc/flexisip/secrets/…`.
+`/dev/shm` очищается при reboot. Нужен systemd **oneshot**, который:
 
-**Схема tmpfs:** systemd oneshot **до** Flexisip.
+1. дожидается сети (и Admin, если он на том же хосте);
+2. пишет JSON в `/dev/shm/…`;
+3. завершается успешно только если файл непустой;
+4. идёт **до** unit/compose Flexisip (`After=` / `Requires=`).
 
 ```ini
 # /etc/systemd/system/flexisip-fetch-firebase.service
@@ -406,43 +421,55 @@ chmod 600 "$TARGET"
 Description=Fetch FCM service account into tmpfs
 After=network-online.target xmobile-admin.service
 Wants=network-online.target
-# если Admin на том же хосте — дождаться его
 After=xmobile-admin.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=-/etc/xmobile-dns-register.env
-# при необходимости EnvironmentFile admin-related
 ExecStart=/usr/local/sbin/fetch-firebase-key.sh <identity-domain>
-# скрипт пишет в /dev/shm/… и exit 0 только при валидном JSON
+# скрипт: curl → /dev/shm/firebase-service-account.json, exit ≠ 0 если файл пуст
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-Привязка Flexisip (unit или docker compose depends):
+Flexisip (unit или override):
 
 ```ini
-# фрагмент unit Flexisip / override
 [Unit]
 After=flexisip-fetch-firebase.service
 Requires=flexisip-fetch-firebase.service
 ```
 
-Для **docker**-Flexisip: oneshot на хосте до `docker start`/`compose up`, либо entrypoint контейнера, который ждёт файл (файл тогда в volume/tmpfs, смонтированный в контейнер).
+Включить:
+
+```bash
+sudo systemctl enable flexisip-fetch-firebase.service
+# unit Flexisip уже enabled — после reboot: fetch → flexisip
+```
+
+**Docker-Flexisip:** oneshot на **хосте** до `docker start` / в `depends_on`+entrypoint, который ждёт появления файла. Bind-mount только файла:
+
+```yaml
+volumes:
+  - /dev/shm/firebase-service-account.json:/dev/shm/firebase-service-account.json:ro
+```
+
+В `flexisip.conf` **внутри** контейнера — путь, совпадающий с mount (см. справа). User процесса в контейнере должен читать файл.
+
+Порядок boot: **fetch → файл в tmpfs → start Flexisip**.
 
 Проверка после reboot:
 
 ```bash
 test -s /dev/shm/firebase-service-account.json && echo ok || echo MISSING
-# или
-test -s /etc/flexisip/secrets/firebase-service-account.json && echo ok
+systemctl status flexisip-fetch-firebase.service
 ```
 
-Если файла нет — в логах Flexisip ошибки FirebaseV1/auth, push не уходит.
+Если `MISSING` — push не заработает, пока fetch не выполнится успешно.
 
-### 7.5. Конфиг Flexisip
+### 7.4. Конфиг Flexisip
 
 ```ini
 [module::Registrar]
@@ -456,72 +483,39 @@ call-fork-current-branches-timeout=45
 [module::PushNotification]
 enabled=true
 firebase=true
-# project number : абсолютный путь к JSON (host path или path внутри контейнера)
-firebase-service-accounts=123456789012:/etc/flexisip/secrets/firebase-service-account.json
-# tmpfs-вариант:
-# firebase-service-accounts=123456789012:/dev/shm/firebase-service-account.json
+firebase-service-accounts=123456789012:/dev/shm/firebase-service-account.json
 ```
 
-- **Не** использовать `firebase-projects-api-keys` (legacy API отключён Google).  
-- Путь в `firebase-service-accounts` должен быть тем, что **видит процесс** Flexisip (в Docker — путь внутри контейнера = mount).  
-- Несколько project number можно перечислить через пробел/формат Flexisip, если несколько приложений; обычно один.
+- **Не** использовать `firebase-projects-api-keys` (legacy API отключён).  
+- Путь — тот, что видит **процесс** Flexisip (в Docker = path внутри контейнера).  
+- `123456789012` замените на свой **project number**.
 
-### 7.6. Зависимость: google-auth
-
-Flexisip для FCM v1 обновляет OAuth-токен через Python:
+### 7.5. Зависимость: google-auth
 
 ```bash
-# на хосте, где исполняется helper (часто тот же, что proxy)
 sudo apt install -y python3-pip
 sudo pip3 install --break-system-packages google-auth
-# либо venv + PATH, если unit явно указывает интерпретатор
 ```
 
-В docker-образе proxy пакет должен быть уже в образе или на host при volume-helper — как принято в вашем образе.
+В docker-образе proxy — пакет в образе или helper на хосте, как принято у вас.
 
-### 7.7. Монтирование в контейнер Flexisip
-
-Если proxy в Docker:
-
-1. JSON на хосте (диск или `/dev/shm`).  
-2. Bind-mount **только файла** (не всего secrets world-readable):
-
-```yaml
-# идея compose
-volumes:
-  - /etc/flexisip/secrets/firebase-service-account.json:/etc/flexisip/secrets/firebase-service-account.json:ro
-  # tmpfs:
-  # - /dev/shm/firebase-service-account.json:/dev/shm/firebase-service-account.json:ro
-```
-
-3. В `flexisip.conf` **внутри** контейнера — тот же path, что справа в volume.  
-4. User процесса в контейнере должен читать файл (uid/gid или file mode).
-
-Порядок boot: fetch-on-host (если tmpfs) → файл на месте → `docker start` Flexisip.
-
-### 7.8. Проверка на сервере
+### 7.6. Проверка на сервере
 
 ```bash
-# файл на месте и не пустой
-stat /etc/flexisip/secrets/firebase-service-account.json   # или /dev/shm/…
-
-# конфиг указывает на него
+stat /dev/shm/firebase-service-account.json
 grep -n firebase-service-accounts /path/to/flexisip.conf
 
-# после REGISTER клиента с push-параметрами и swipe:
 docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|PNR|110 Push|FirebaseV1' | tail -n 40
 ```
 
 | Симптом | Действие |
 |---------|----------|
-| FirebaseV1 / auth errors | JSON битый/пустой; project number не тот; `google-auth` нет; права на файл |
-| Push sent, нет звонка | `fork-late=false` или короткий fork timeout; клиент не успел REGISTER |
-| После reboot push исчез | tmpfs без oneshot; или volume не смонтирован; Requires на fetch unit нет |
-| 404 на входящем после долгого idle | `max-expires` слишком маленький |
+| FirebaseV1 / auth errors | JSON пустой/битый; неверный project number; нет `google-auth`; права на файл |
+| Push sent, нет звонка | `fork-late=false` или короткий fork timeout |
+| После reboot push исчез | нет oneshot / `Requires`; Admin/каталог недоступны на boot; curl упал |
+| 404 на входящем после idle | `max-expires` слишком маленький |
 
-Ожидаемый lab-тайминг cold start: INVITE → FCM ≈ 0.1 с → wake+REGISTER ≈ 10 с → 180.
-
----
+Ожидаемый cold start: INVITE → FCM ≈ 0.1 с → wake+REGISTER ≈ 10 с → 180.
 
 ## 8. Conference (группы + A/V)
 
@@ -714,7 +708,7 @@ redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 - Секреты БД, Firebase, DNS hash — mode 600, минимальные unix-права.  
 - Flexisip DB user — read-only.  
-- Firebase JSON не в git; на диске или tmpfs.  
+- Firebase JSON не в git; только tmpfs + fetch на boot, не хранить постоянно на диске.  
 - Prod TURN с auth; `no-auth` только изолированный lab.  
 - Антиспам (проверка живой регистрации вызывающего) — отдельная фаза после базового стека (`FLEXISIP_KB.md` §9).  
 - Логи LIME/HFT с SIP-identity: ротация maxage ≤ 2 суток.
