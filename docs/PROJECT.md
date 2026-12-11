@@ -102,7 +102,7 @@ GET /api/domains
     chunk_size=800, overlap=150
     │
     ▼
-[Эмбеддинги] all-MiniLM-L6-v2
+[Эмбеддинги] BAAI/bge-m3
     │
     ▼
 [ChromaDB] persist → domains/{name}/chroma_db/
@@ -117,6 +117,8 @@ GET /api/domains
 ---
 
 ## Структура домена
+
+> Full guide: [domains/README.md](../domains/README.md)
 
 ```
 domains/{name}/

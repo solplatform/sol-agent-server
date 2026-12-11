@@ -29,7 +29,7 @@ class RAGEngine:
         domains_root = Path(__file__).resolve().parent.parent.parent / 'domains'
         domain_path = domains_root / domain_name
         if not domain_path.exists():
-            raise FileNotFoundError(f'Папка домена not found: {domain_name}')
+            raise FileNotFoundError(f'Domain folder not found: {domain_name}')
         return domain_path
 
     def _parse_pdf(self, pdf_path: Path) -> str:
@@ -46,10 +46,10 @@ class RAGEngine:
             return f'[PDF parse error: {e}]'
 
     def _collect_documents(self, domain_path: Path) -> list[Document]:
-        """Собрать все .md и .pdf файлы в домене рекурсивно (без дублей).
+        """Collect all .md and .pdf files in the domain recursively (no duplicates).
 
-        domain_path.rglob рекурсивно обходит корень домена И все подпапки
-        (включая documents/), поэтому отдельный обход docs_dir не нужен.
+        domain_path.rglob recursively walks the domain root and all subfolders
+        (including documents/), so a separate walk of docs_dir is not needed.
         """
         documents = []
         for md_file in sorted(domain_path.rglob('*.md')):
@@ -132,9 +132,9 @@ class RAGEngine:
 
     def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:
         """
-        Поиск по базе знаний.
+        Search the knowledge base.
         
-        Возвращает список чанков с релевантностью.
+        Returns a list of chunks with relevance scores.
         """
         domain_path = self._get_domain_path(domain_name)
         db_path = domain_path / 'chroma_db'

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""CLI-скрипт для индексации доменов (обучение базы знаний).
+"""CLI script for domain indexing (knowledge base training).
 
-Запуск из корня sol_agent_backend/:
+Run from the sol_agent_backend root:
     python scripts/index_domain.py --domain flexisip
     python scripts/index_domain.py --all
     python scripts/index_domain.py --domain flexisip --dry-run
@@ -21,7 +21,7 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 
 
 def _setup_domain_logger(domain_name: str) -> logging.Logger:
-    """Настроить логгер для конкретного домена (console + domain log)."""
+    """Set up logger for a specific domain (console + domain log file)."""
     logger = logging.getLogger(f"solagent.ingest.{domain_name}")
     logger.setLevel(logging.DEBUG)
     # Не пропагировать к solagent.ingest — у родителя свои handlers,
@@ -59,7 +59,7 @@ def _setup_domain_logger(domain_name: str) -> logging.Logger:
 
 
 def _discover_domains() -> list[str]:
-    """Вернуть список доменов — все папки в domains/ без префикса '_»."""
+    """Return list of domains — all folders in domains/ excluding '_' prefix."""
     domains_root = _PROJECT_ROOT / "domains"
     if not domains_root.exists():
         return []
@@ -90,23 +90,23 @@ def _isolate_loggers() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Индексация доменов SolAgent (обучение базы знаний)."
+        description="SolAgent domain indexing (knowledge base training)."
     )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument(
         "--domain",
         type=str,
-        help="Имя одного домена для индексации",
+        help="Name of a single domain to index",
     )
     group.add_argument(
         "--all",
         action="store_true",
-        help="Индексировать все доступные домены",
+        help="Index all available domains",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Только показать план, без записи chroma_db",
+        help="Show plan only, without writing chroma_db",
     )
     args = parser.parse_args()
 
@@ -127,7 +127,7 @@ def main() -> int:
     else:
         domains = _discover_domains()
         if not domains:
-            global_logger.error("Домены не найдены в папке domains/")
+            global_logger.error("No domains found in domains/ folder")
             return 1
 
     results_ok: list[str] = []
@@ -139,7 +139,7 @@ def main() -> int:
         # Проверить существование ДО создания логгера (logger создаёт
         # папку logs/ через mkdir(parents=True), что исказит результат)
         if not domain_path.exists():
-            msg = f"Папка домена не найдена: {domain_name}"
+            msg = f"Domain folder not found: {domain_name}"
             logging.getLogger(f"solagent.ingest.{domain_name}").error(msg)
             results_fail[domain_name] = msg
             continue
@@ -154,7 +154,7 @@ def main() -> int:
             if args.dry_run:
                 domain_logger.info(
                     f"domain={domain_name} files={len(docs)} "
-                    f"(dry-run, без записи)"
+                    f"(dry-run, no write)"
                 )
                 results_ok.append(domain_name)
                 continue
@@ -183,7 +183,7 @@ def main() -> int:
         f"FAILED: {len(results_fail)} domains"
     )
     for failed_domain, reason in results_fail.items():
-        global_logger.info(f"  FAILED: {failed_domain} — {reason}")
+        global_logger.info(f"  FAILED: {failed_domain} - {reason}")
 
     return 1 if results_fail else 0
 
