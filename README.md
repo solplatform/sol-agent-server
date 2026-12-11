@@ -1,25 +1,25 @@
 # SolAgent
 
-Python-проект на FastAPI для работы с доменами (базами знаний).
+A Python FastAPI project for multi-domain knowledge base management.
 
-## Запуск
+## Getting Started
 
 ```bash
-# Создаём виртуальное окружение
+# Create a virtual environment
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Устанавливаем зависимости
+# Install dependencies
 pip install -r requirements.txt
 
-# Копируем файл настроек
+# Copy the configuration file
 cp .env.example .env
 
-# Запускаем сервер
+# Start the server
 uvicorn app.main:app --reload
 ```
 
-Сервер откроется на `http://0.0.0.0:8000`
+The server will be available at `http://0.0.0.0:8000`.
 
 ## Adding a New Domain
 
