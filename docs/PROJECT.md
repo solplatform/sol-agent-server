@@ -35,12 +35,13 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
 └────────────┬────────────┘  └────────────┬─────────────────┘
              │                             │
              ▼                             ▼
-┌─────────────────────────┐  ┌──────────────────────────────┐
-│  Локальная машина        │  │  Сервер (PLACEHOLDER_PROD_SERVER)       │
-│  uvicorn --reload        │  │  PLACEHOLDER_DEPLOY_PATH/Projects/       │
-│  :8000                   │  │  sol-agent-server/            │
-│                          │  │  uvicorn :8002                │
-└─────────────────────────┘  └──────────────────────────────┘
+┌─────────────────────────────────────────┐  ┌──────────────────────────────┐
+│  Локальная машина                        │  │  Сервер (PLACEHOLDER_PROD_SERVER)       │
+│  uvicorn :8000 (systemd, без --reload)   │  │  PLACEHOLDER_DEPLOY_PATH/Projects/       │
+│  start-dev.sh содержит --reload          │  │  sol-agent-server/            │
+│  (для ручного запуска — не использовать  │  │  uvicorn :8002                │
+│   в проде)                               │  │                              │
+└─────────────────────────────────────────┘  └──────────────────────────────┘
 ```
 
 ---
@@ -180,6 +181,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
+> **Важно:** `--reload` — для ручной разработки. В systemd/dev-сервисе запуск **без** `--reload`, чтобы не было частых рестартов и 500 ChromaDB (см. [DEV_TROUBLESHOOTING.md](DEV_TROUBLESHOOTING.md)).
 
 ### Сервер (продакшен на сервере)
 ```bash
@@ -207,8 +209,25 @@ sudo nginx -t && sudo systemctl reload nginx
 |------|----------|--------|
 | 1 | Мульти-доменная архитектура | ✅ Закрыта |
 | 2 | Первый домен Flexisip (RAG) | ✅ Закрыта |
-| 3 | SSH-клиент и tools во Flutter | 🟡 В процессе |
-| 4 | Агент на фронте (LLM function-calling) | ⬜ Не начата |
-| 5 | Админ-часть (обучение) | ⬜ Не начата |
-| 6 | Flutter-приложение (улучшение UX) | ⬜ Не начата |
-| 7 | Универсальность | ⬜ Не начата |
+| 3 | SSH-клиент и tools во Flutter (RSA/ED25519, терминал, bootstrap) | ✅ Закрыта |
+| 4 | Агент на фронте (function-calling, RAG tool, loop breaker, история) | ✅ Закрыта |
+| 5 | Админ-часть (обучение) | ⏸ Отложена (не нужна для open-source, документация вместо неё) |
+| 6 | Flutter-приложение (улучшение UX: настройки, домены, LLM-профили, useRetrieval, dropdown домена, очистка) | ✅ Закрыта |
+| 7 | Универсальность (docs/README доменов, docs/TOOLS.md, docs/LOGGING.md) | ✅ Закрыта |
+
+---
+
+## Известные проблемы и решения
+
+### Периодические 500 ChromaDB (collection_name mismatch)
+
+**Статус:** Решено (см. [DEV_TROUBLESHOOTING.md](DEV_TROUBLESHOOTING.md))
+
+**Проблема:** `Chroma.from_documents()` создавал коллекцию с именем по умолчанию `"default"`, а `load_domain_existing()` искал `"langchain"`. После каждого перезапуска процесса первый запрос шёл через `load_domain_existing()` → коллекция не найдена → **500**.
+
+**Решение:**
+- В `app/rag/engine.py` добавлен `collection_name="langchain"` во всех 3 местах: `load_domain()`, `reindex_domain()`, `load_domain_existing()` (уже был)
+- Переиндексация: `python scripts/index_domain.py --domain flexisip`
+- После рестарта — **200 OK** на первый запрос
+
+**Причина периодичности:** кэш `_db_cache` in-memory — работает пока процесс жив. При каждом рестарте (systemd restart) кэш сбрасывается. При запуске с `--reload` (start-dev.sh) — частые рестарты → частые 500.
