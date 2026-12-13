@@ -80,7 +80,8 @@ class RAGEngine:
         db = Chroma.from_documents(
             documents=split_docs,
             embedding=self.embeddings,
-            persist_directory=str(db_path)
+            persist_directory=str(db_path),
+            collection_name="langchain"
         )
         self._db_cache[domain_name] = db
         return db
@@ -94,7 +95,8 @@ class RAGEngine:
             raise FileNotFoundError(f'DB not found for domain: {domain_name}')
         db = Chroma(
             persist_directory=str(db_path),
-            embedding_function=self.embeddings
+            embedding_function=self.embeddings,
+            collection_name="langchain"
         )
         self._db_cache[domain_name] = db
         return db
@@ -116,7 +118,8 @@ class RAGEngine:
             db = Chroma.from_documents(
                 documents=split_docs,
                 embedding=self.embeddings,
-                persist_directory=str(db_path)
+                persist_directory=str(db_path),
+                collection_name="langchain"
             )
             self._db_cache[domain_name] = db
             logger.info(f"Reindexed domain '{domain_name}': {files_count} files -> {chunks_count} chunks")
