@@ -142,7 +142,7 @@ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/health
 
 ### Путь: `PLACEHOLDER_DEV_PATH/Projects/sol-agent-server/domains/flexisip/chroma_db/`
 ```
-41876201-3c11-4bd7-aad2-8e54771fcd91/   ← коллекция на диске (UUID)
+41876201-3c11-4bd7-aad2-8e54771fcd91/   ← коллекция на диске (UUID, ДО переиндексации)
 chroma.sqlite3                            ← метаданные
 ```
 
@@ -155,9 +155,10 @@ link_lists.bin   (0 bytes)
 ```
 
 ### Расхождение UUID:
-- На диске: `41876201-3c11-4bd7-aad2-8e54771fcd91`
+- На диске (до переиндексации): `41876201-3c11-4bd7-aad2-8e54771fcd91` (создано `Chroma.from_documents()` с `collection_name="default"`)
 - В ошибке: `d404d5de-21bf-400c-8427-9df47d3df974`
 - **Разные UUID** — коллекция с UUID `d404d5de...` не существует
+- **После переиндексации** UUID на диске: `a34559e3-79a2-47dd-ae10-af0e11747206` (коллекция `langchain`)
 
 ---
 
