@@ -8,7 +8,7 @@
 
 ---
 
-## 0. Что должно получиться
+## 1. Что должно получиться
 
 На одном обменнике (минимум):
 
@@ -31,9 +31,15 @@
 
 ---
 
-## 1. Требования
+## 2. Quick start
 
-### 1.1. Сервер
+Полный пошаговый план установки вынесен в отдельный файл: [quickstart.md](quickstart.md).
+
+---
+
+## 3. Требования
+
+### 3.1. Сервер
 
 - Linux **amd64**
 - Публичный маршрутизируемый IPv4 (VPS) **или** lab: WAN + DNAT/DMZ на хост
@@ -43,7 +49,7 @@
 - systemd
 - Python3 + `google-auth` (OAuth FCM v1 на хосте Flexisip)
 
-### 1.2. Порты (firewall / DNAT)
+### 3.2. Порты (firewall / DNAT)
 
 | Протокол | Порт | Сервис |
 |----------|------|--------|
@@ -57,13 +63,13 @@
 | localhost TCP | 6064 | conference (не снаружи) |
 | localhost TCP | 6065 | RegEvent (не снаружи) |
 
-### 1.3. Домен и каталог
+### 3.3. Домен и каталог
 
 - Домен(ы) identity заведены в каталоге (`ours:true`, `active:true`).
 - В resolve должны быть (по мере готовности): `primary_external_ip`, `turn_enabled=true`, `lime_server_url`, при необходимости `admin_api_url` (пусто → клиент сам `https://{domain}:8092`).
 - `max_accounts` — лицензионный потолок; Admin читает его через account-quota API каталога.
 
-### 1.4. Секреты (заранее)
+### 3.4. Секреты (заранее)
 
 - Root/пароли MySQL; пользователь `flexisip` (SELECT only) и app-user Admin.
 - Firebase project: `google-services.json` в клиенте; service account JSON для сервера.
@@ -72,7 +78,7 @@
 
 ---
 
-## 2. Порядок работ (рекомендуемый)
+## 4. Порядок работ (рекомендуемый)
 
 1. MySQL: схема `xmobile_sip` + пользователи  
 2. Каталог: домен, IP, флаги  
@@ -91,9 +97,9 @@
 
 ---
 
-## 3. MySQL — абоненты
+## 5. MySQL — абоненты
 
-### 3.1. Схема
+### 5.1. Схема
 
 БД `xmobile_sip` (utf8mb4). Таблицы:
 
@@ -102,14 +108,14 @@
 
 Полная семантика ролей/квот: `ADMIN_MODEL.md`.
 
-### 3.2. Пользователи БД
+### 5.2. Пользователи БД
 
 | User | Права |
 |------|--------|
 | app (Admin) | DML на `xmobile_sip.*` |
 | `flexisip` | **только SELECT** на `accounts` |
 
-### 3.3. Seed
+### 5.3. Seed
 
 Первый root-admin и тестовые subscriber создаются SQL или через Admin после его запуска.  
 HA1 для MD5: `MD5(login:domain:password)` — отдельно на каждый identity-domain (если один логин на нескольких доменах — несколько строк).
@@ -118,9 +124,9 @@ Lab-only строки с domain=IP/alias — не продуктовый пут�
 
 ---
 
-## 4. Flexisip proxy
+## 6. Flexisip proxy
 
-### 4.1. Authentication (SOCI)
+### 6.1. Authentication (SOCI)
 
 ```ini
 [module::Authentication]
@@ -136,7 +142,7 @@ filter=request.method == 'REGISTER'
 
 `cache-expire=0` обязателен: иначе смена пароля через Admin/self-service до ~30 мин выглядит «сломанной».
 
-### 4.2. Registrar (Redis)
+### 6.2. Registrar (Redis)
 
 ```ini
 [module::Registrar]
@@ -151,7 +157,7 @@ unique-id-parameters=+sip.instance
 
 В `[global]`: **стабильный** `unique-id` (16 hex). Иначе pub-GRUU пустой → conference 603 Decline.
 
-### 4.3. Router / Push-ready
+### 6.3. Router / Push-ready
 
 ```ini
 [module::Router]
@@ -162,7 +168,7 @@ call-fork-current-branches-timeout=45
 # НЕ задавать fallback-route
 ```
 
-### 4.4. Forward (без domain whitelist)
+### 6.4. Forward (без domain whitelist)
 
 ```ini
 [module::Forward]
@@ -171,7 +177,7 @@ filter=!(request.method == 'SUBSCRIBE' && request.uri.domain contains 'linphone.
 
 `routes-config-path` — только для `conference-focus` / `conference-factory` на чужие домены (имена доменов, не IP; адреса в `/etc/hosts` контейнеров из sync каталога).
 
-### 4.5. MediaRelay
+### 6.5. MediaRelay
 
 ```ini
 [module::MediaRelay]
@@ -182,19 +188,19 @@ sdp-port-range-max=20000
 force-relay-for-non-ice-targets=true
 ```
 
-### 4.6. Transports / TLS
+### 6.6. Transports / TLS
 
 - SIPS на 5061; для TCP на 5060 явно `transport=tcp` (голый `sip:…:5060` открывает UDP+TCP и на 2.6 ломал fork).
 - Path/Record-Route advertize **DNS-имя** домена, совпадающее с SAN сертификата (не «голый» WAN IP).
 - Lab за NAT: bind на LAN, в URI — публичная идентичность; hairpin на роутере даёт артефакты Contact/STUN — сигнализация через `contact-correction` + живой TLS flow.
 
-### 4.7. Версия
+### 6.7. Версия
 
 Pin **Flexisip 2.6.x**. Edge 2.7 alpha в lab давал process restart на inter-domain fork.
 
 ---
 
-## 5. Coturn
+## 7. Coturn
 
 - UDP 3478 + relay-диапазон (по умолчанию ~49152–49252 → порядка 50 релэй-звонков на ноду).
 - VPS: `external-ip=<public>`.
@@ -206,9 +212,9 @@ Pin **Flexisip 2.6.x**. Edge 2.7 alpha в lab давал process restart на in
 
 ---
 
-## 6. xmobile-admin
+## 8. xmobile-admin
 
-### 6.1. Исходники, сборка и unit
+### 8.1. Исходники, сборка и unit
 
 Публичный исходный код (минимальное дерево для сборки):
 
@@ -250,7 +256,7 @@ sudo systemctl restart xmobile-admin
 
 Секреты и lab-seed в публичный репозиторий **не** входят — только example-конфиги и код.
 
-### 6.2. Geo (Sypex) — IP → город для рекламы
+### 8.2. Geo (Sypex) — IP → город для рекламы
 
 Встроенная **локальная** БД на узле Admin: по IP клиента определяется страна / регион / город (и при наличии lat/lng). Нужна для **рекламных** сценариев (таргет, автозаполнение geo в UI), без внешних Geo API и без runtime-permission геолокации на телефоне.
 
@@ -266,7 +272,7 @@ sudo systemctl restart xmobile-admin
 
 **Почему Sypex:** хорошая точность РФ/СНГ, без лицензионного ключа, без исходящих запросов с телефона, без блокировок сторонних API.
 
-#### 6.2.1. Env Admin
+#### 8.2.1. Env Admin
 
 | Переменная | Смысл |
 |------------|--------|
@@ -277,7 +283,7 @@ sudo systemctl restart xmobile-admin
 
 Каталог geo: владелец = user процесса Admin (`xmobile`), процесс должен читать `.dat` и hierarchy при старте и после update.
 
-#### 6.2.2. Первичная установка базы
+#### 8.2.2. Первичная установка базы
 
 1. Создать `GEO_UPDATE_DIR`, права на user Admin.  
 2. Скачать **SxGeoCity** zip → извлечь `.dat` → атомно положить как `SxGeoCity.dat` (или имя из `GEO_DB_PATH`).  
@@ -289,7 +295,7 @@ sudo systemctl restart xmobile-admin
 
 Без `.dat` lookup не работает; без hierarchy — пустые dropdown countries/regions/cities (lookup по IP может ещё жить).
 
-#### 6.2.3. Обновление базы
+#### 8.2.3. Обновление базы
 
 База Sypex обновляется у вендора roughly **ежемесячно**. На узле — не реже раза в месяц, иначе города «плывут» (типичный кейс: IP определяется как столица вместо фактического города).
 
@@ -309,7 +315,7 @@ sudo systemctl restart xmobile-admin
 
 Не прерывать update посередине: писать во временные файлы и заменять атомарно (как в штатном update-скрипте).
 
-#### 6.2.4. Что отдаёт API (для приёмки)
+#### 8.2.4. Что отдаёт API (для приёмки)
 
 ```bash
 # IP глазами сервера
@@ -326,7 +332,7 @@ curl -fsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/cities?region_id=<id>"
 
 Loopback и частные IP → **пустой** geo (ожидаемо). VPN/прокси-IP могут резолвиться «не туда» или в пустоту — ограничение базы, не баг Admin.
 
-#### 6.2.5. Правила продукта (geo)
+#### 8.2.5. Правила продукта (geo)
 
 1. Только серверный Sypex — клиент **не** ходит во внешние Geo API.  
 2. Не запрашивать permission геолокации у пользователя.  
@@ -334,7 +340,7 @@ Loopback и частные IP → **пустой** geo (ожидаемо). VPN/�
 4. Пустой lookup — нормальный UX (поля пустые), не падать.  
 5. Базу держать свежей (≤ порядка месяца).
 
-### 6.3. Проверка Admin + Geo
+### 8.3. Проверка Admin + Geo
 
 ```bash
 curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
@@ -360,13 +366,13 @@ curl -fsS http://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries | head
 
 ---
 
-## 7. Push (FCM) — серверная часть
+## 9. Push (FCM) — серверная часть
 
 Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service account JSON, Python `google-auth` на хосте, модуль Push в `flexisip.conf`, и JSON **в tmpfs до старта** Flexisip.
 
 Клиентская сторона (APK, `pn-prid`) здесь не разбирается.
 
-### 7.1. Service account JSON
+### 9.1. Service account JSON
 
 JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `private_key`, `client_email`, …).  
 **Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts` (Firebase Console → Project settings).
@@ -381,7 +387,7 @@ JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `pr
 
 Зависимости: Admin запущен; в каталоге для domain есть firebase-key; hash и Admin URL доступны скрипту fetch (register-env).
 
-### 7.2. Tmpfs: путь и смысл
+### 9.2. Tmpfs: путь и смысл
 
 | Параметр | Значение |
 |----------|----------|
@@ -406,7 +412,7 @@ chmod 600 "$TARGET"
 
 Пустой ответ или ошибка curl → **не** стартовать Flexisip (push будет сломан тихим auth error).
 
-### 7.3. Подхват после перезагрузки сервера
+### 9.3. Подхват после перезагрузки сервера
 
 `/dev/shm` очищается при reboot. Нужен systemd **oneshot**, который:
 
@@ -469,7 +475,7 @@ systemctl status flexisip-fetch-firebase.service
 
 Если `MISSING` — push не заработает, пока fetch не выполнится успешно.
 
-### 7.4. Конфиг Flexisip
+### 9.4. Конфиг Flexisip
 
 ```ini
 [module::Registrar]
@@ -490,7 +496,7 @@ firebase-service-accounts=123456789012:/dev/shm/firebase-service-account.json
 - Путь — тот, что видит **процесс** Flexisip (в Docker = path внутри контейнера).  
 - `123456789012` замените на свой **project number**.
 
-### 7.5. Зависимость: google-auth
+### 9.5. Зависимость: google-auth
 
 ```bash
 sudo apt install -y python3-pip
@@ -499,7 +505,7 @@ sudo pip3 install --break-system-packages google-auth
 
 В docker-образе proxy — пакет в образе или helper на хосте, как принято у вас.
 
-### 7.6. Проверка на сервере
+### 9.6. Проверка на сервере
 
 ```bash
 stat /dev/shm/firebase-service-account.json
@@ -517,33 +523,33 @@ docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|PNR|110 Push|FirebaseV1' |
 
 Ожидаемый cold start: INVITE → FCM ≈ 0.1 с → wake+REGISTER ≈ 10 с → 180.
 
-## 8. Conference (группы + A/V)
+## 10. Conference (группы + A/V)
 
-### 8.1. Образ и патчи
+### 10.1. Образ и патчи
 
 - Образ conference **с VP8** (`libvpx` в runtime) — иначе A/V рвётся.
 - Патч **wake offline**: устройства `ScheduledForJoining` снова приглашаются при сообщениях в группу (FCM-wake).
 - Патч **no-ICE на focus**: ICE на focus с NAT-клиентами не завершается; symmetric RTP + `nat-addresses` = публичный IP узла.
 
-### 8.2. Конфиг
+### 10.2. Конфиг
 
 - Listen `127.0.0.1:6064`; outbound на локальный proxy.
 - `conference-factory-uris` / `conference-focus-uris` — **все** домены узла.
 - `supported-media-types=audio video text`
 - `state-directory` на **volume** — стабильный uuid focus (иначе дубли в Redis и мёртвые старые чаты).
 
-### 8.3. Proxy: GRUU + RegEvent
+### 10.3. Proxy: GRUU + RegEvent
 
-- GRUU на Registrar (§4.2).
+- GRUU на Registrar (§6.2).
 - Отдельный `flexisip --server regevent` на TCP **6065** + `[module::RegEvent]` в proxy — иначе междоменный FlexisipChat: 489 Bad Event, комната зависает.
 - `reg-domains` = только **локальные** домены.
 - Маршруты conference на foreign: `sips:<domain>:5061` для TLS-аккаунтов.
 
-### 8.4. Клиент
+### 10.4. Клиент
 
 `conferenceFactoryUri` = `sip:conference-factory@<domain>` (Advanced или brand/catalog default).
 
-### 8.5. OPS после (пере)создания контейнера
+### 10.5. OPS после (пере)создания контейнера
 
 ```bash
 redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
@@ -554,9 +560,9 @@ redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
 
 ---
 
-## 9. LIME (E2E)
+## 11. LIME (E2E)
 
-### 9.1. Сервер
+### 11.1. Сервер
 
 - PHP **lime-server release/1.3** (не C++ SDK).
 - HTTPS на **том же** identity-domain: `https://{domain}/lime-server/lime-server.php`.
@@ -566,20 +572,20 @@ redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
 - Междомен: резолв peer через каталог (`lime_server_url` + primary IP). Партнёр должен быть в каталоге (`ours/active` + URL); иначе 401.
 - Lab-домен за NAT может публиковать LIME через **relay** path на VPS-узле; в каталоге всё равно URL relay.
 
-### 9.2. nginx
+### 11.2. nginx
 
 Linphone дописывает `;maddr=<ip>` в **path** HTTP. Для location LIME:
 
 - `include fastcgi.conf` + фиксированный `SCRIPT_FILENAME`;
 - **не** `try_files` / сниппеты, которые ищут файл с `;` в имени → 404.
 
-### 9.3. Клиент / каталог
+### 11.3. Клиент / каталог
 
 - `lime_server_url` в resolve.
 - Клиент: `limeAlgo=c25519`, LIME enabled.
-- Conference из §8 обязателен для группового E2E.
+- Conference из §10 обязателен для группового E2E.
 
-### 9.4. Smoke
+### 11.4. Smoke
 
 ```bash
 curl -sk --resolve <domain>:443:<node-ip> -X POST \
@@ -590,9 +596,9 @@ curl -sk --resolve <domain>:443:<node-ip> -X POST \
 
 ---
 
-## 10. File-transfer
+## 12. File-transfer
 
-### 10.1. Политика
+### 12.1. Политика
 
 | Уровень | Правило |
 |---------|---------|
@@ -606,7 +612,7 @@ curl -sk --resolve <domain>:443:<node-ip> -X POST \
 
 Логи per-domain, хранение ≤ 2 суток, уровень MESSAGE = только сбои.
 
-### 10.2. Smoke
+### 12.2. Smoke
 
 ```bash
 # жив и требует auth
@@ -626,7 +632,7 @@ curl -sk --http1.1 --digest -u <login>:<password> \
 
 ---
 
-## 11. Каталог — финальные поля
+## 13. Каталог — финальные поля
 
 После подъёма сервисов обновить domain record:
 
@@ -645,7 +651,7 @@ curl -sk --http1.1 --digest -u <login>:<password> \
 
 ---
 
-## 12. Клиент (минимум для приёмки)
+## 14. Клиент (минимум для приёмки)
 
 На аккаунте домена:
 
@@ -663,7 +669,7 @@ Cross-domain: route INVITE на IP **callee**-обменника; STUN/TURN ос
 
 ---
 
-## 13. Чеклист после установки
+## 15. Чеклист после установки
 
 ```bash
 # Каталог
@@ -677,7 +683,7 @@ redis-cli ttl "fs:<user>@<domain>"          # порядок года
 redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 # LIME / HFT
-# (команды §9.4 и §10.2 → 401 без учётки)
+# (команды §11.4 и §12.2 → 401 без учётки)
 
 # Flexisip logs
 # SOCI success on REGISTER; Push PNR; нет fallback-route / domain whitelist
@@ -704,18 +710,18 @@ redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 ---
 
-## 14. Безопасность (краткий минимум)
+## 16. Безопасность (краткий минимум)
 
 - Секреты БД, Firebase, DNS hash — mode 600, минимальные unix-права.  
 - Flexisip DB user — read-only.  
 - Firebase JSON не в git; только tmpfs + fetch на boot, не хранить постоянно на диске.  
 - Prod TURN с auth; `no-auth` только изолированный lab.  
-- Антиспам (проверка живой регистрации вызывающего) — отдельная фаза после базового стека (`FLEXISIP_KB.md` §9).  
+- Антиспам (проверка живой регистрации вызывающего) — отдельная фаза после базового стека (`FLEXISIP_KB.md` §11).  
 - Логи LIME/HFT с SIP-identity: ротация maxage ≤ 2 суток.
 
 ---
 
-## 15. Что не входит в этот документ
+## 17. Что не входит в этот документ
 
 - Пошаговые имена скриптов/путей конкретного репозитория хоста (они меняются).  
 - Сборка offline-образов conference/Flexisip с машин без доступа к GitLab.  
