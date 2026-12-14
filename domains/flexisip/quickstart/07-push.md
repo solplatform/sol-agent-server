@@ -1,5 +1,6 @@
 # Шаг 7: Push (FCM) — JSON в tmpfs
 
+Installation step 7 of 8 for Flexisip exchange node: Push notification (FCM). This is step 7 of 8. Installation plan step by step.
 Получение Firebase ключа и настройка Push-модуля Flexisip.
 
 ## Получение ключа
@@ -44,3 +45,8 @@ test -s /dev/shm/firebase-service-account.json
 ```
 
 Exit code 0 — файл ключа существует и не пустой, шаг можно пропустить.
+
+> **Примечание:** Если файл уже есть — не перезаписывайте; проверьте, что он не пустой и `project_number` совпадает с аккаунтом Firebase:
+> ```bash
+> python3 -c "import json; d=json.load(open('/dev/shm/firebase-service-account.json')); print(d.get('project_id'), d.get('project_number'))"
+> ```

@@ -1,5 +1,6 @@
 # Шаг 6: xmobile-admin
 
+Installation step 6 of 8 for Flexisip exchange node: xmobile-admin server. This is step 6 of 8. Installation plan step by step.
 Сборка и запуск Admin-сервера (CRUD абонентов, квоты, Geo).
 
 ## Сборка
@@ -43,7 +44,12 @@ curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
 ## checkCommand (installer)
 
 ```bash
-curl -s http://PLACEHOLDER_ADMIN_HOST/health
+curl -sf http://PLACEHOLDER_ADMIN_HOST/health >/dev/null 2>&1
 ```
 
-Exit code 0 — Admin отвечает, шаг можно пропустить.
+Exit code 0 — Admin отвечает HTTP 200, шаг можно пропустить.
+
+> **Примечание:** Если xmobile-admin уже собран и запущен — не пересобирайте; проверьте версию (`xmobile-admin --version` или `/health`):
+> ```bash
+> curl -s http://PLACEHOLDER_ADMIN_HOST/health | python3 -m json.tool
+> ```
