@@ -96,7 +96,7 @@ Expected response:
 
 ## Real Example — Flexisip
 
-The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **18 markdown files** across three subdirectories:
+The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **65 markdown files** across three subdirectories:
 
 ### Universal checkCommand
 
@@ -104,34 +104,88 @@ All `checkCommand` values in the Flexisip quickstart (8 steps) are **universal**
 
 ### RAG Optimization
 
-Files `quickstart/01-prepare.md` through `quickstart/08-catalog.md` contain RAG-optimized keywords at the top ("Installation step N of 8", "Installation plan step by step") to ensure high embedding similarity for the query **"installation plan step by step"**. With `k=16`, the API returns all 8 quickstart files in the top results.
+Files `quickstart/0N-M-*.md` contain RAG-optimized keywords at the top ("Installation step N of 8", "Installation plan step by step") to ensure high embedding similarity for the query **"installation plan step by step"**. With `k=16`, the API returns all quickstart files in the top results.
+
+### Chunking Strategy
+
+Every file in `quickstart/0N-M-*.md` is **≤ 600 characters** and starts with `Шаг N` on line 1. This guarantees that **every chunk** from these files begins with the step number, enabling the LLM to sort and order installation steps correctly.
+
+The original `01-prepare.md` … `08-catalog.md` are now **index files** with links to their split sections (e.g., `01-1a-docker-repo.md`, `01-1b-docker-install.md`, etc.).
 
 ### Quickstart Files
 
-| Файл | Описание |
-|------|----------|
-| `01-prepare.md` | Подготовка сервера (Docker, Nginx, PHP-FPM, Go, Redis, Git) |
-| `02-mysql.md` | Установка MySQL/MariaDB + создание БД `xmobile_sip`, пользователей и таблиц |
-| `03-redis.md` | Redis как registrar для Flexisip |
-| `04-flexisip.md` | Конфигурация и запуск Flexisip proxy |
-| `05-coturn.md` | Coturn STUN/TURN сервер |
-| `06-xmobile-admin.md` | Сборка и запуск Admin-сервера |
-| `07-push.md` | Push-уведомления (FCM) |
-| `08-catalog.md` | Каталог DNS и проверка портов |
+| Шаг | Index | Split files | Описание |
+|-----|-------|-------------|----------|
+| 1 | `01-prepare.md` | `01-1a-docker-repo.md`, `01-1b-docker-install.md`, `01-1c-docker-note.md`, `01-1d-docker-repo-add.md`, `01-2-go.md`, `01-3-check.md`, `01-4-checkcommand.md` | Подготовка сервера (Docker, Go, проверка) |
+| 2 | `02-mysql.md` | `02-1a-install-mysql.md`, `02-1b-install-mariadb.md`, `02-1c-install-check.md`, `02-2-createdb.md`, `02-3a-createusers-create.md`, `02-3b-createusers-grant.md`, `02-4a-createtables-accounts1.md`, `02-4b-createtables-accounts2.md`, `02-4c-createtables-sessions.md`, `02-5-check.md`, `02-6-checkcommand.md` | Установка MySQL/MariaDB + БД, пользователи, таблицы |
+| 3 | `03-redis.md` | `03-1-run.md`, `03-2-check.md`, `03-3-checkcommand.md` | Redis как registrar |
+| 4 | `04-flexisip.md` | `04-1a-config-auth.md`, `04-1b-config-registrar.md`, `04-1c-config-router-media.md`, `04-2-run.md`, `04-3a-check.md`, `04-3b-check-note.md`, `04-4-checkcommand.md` | Flexisip proxy |
+| 5 | `05-coturn.md` | `05-1-install.md`, `05-2-config.md`, `05-3-run.md`, `05-4a-check.md`, `05-4b-check-note.md`, `05-5-checkcommand.md` | Coturn STUN/TURN |
+| 6 | `06-xmobile-admin.md` | `06-1-build.md`, `06-2-config.md`, `06-3-systemd.md`, `06-4-check.md`, `06-5-checkcommand.md` | Admin-сервер |
+| 7 | `07-push.md` | `07-1-getkey.md`, `07-2-config.md`, `07-3-check.md`, `07-4-checkcommand.md` | Push (FCM) |
+| 8 | `08-catalog.md` | `08-1-dns.md`, `08-2-ports.md`, `08-3-checklist.md`, `08-4-next.md`, `08-5-checkcommand.md` | Каталог DNS + проверка портов |
 
 ```
 domains/flexisip/
 ├── installation.md              # Full installation guide
 ├── quickstart.md                # Quick start — оглавление со ссылками на 8 шагов
-├── quickstart/                  # 8 отдельных файлов по одному на шаг (для RAG)
-│   ├── 01-prepare.md
-│   ├── 02-mysql.md
-│   ├── 03-redis.md
-│   ├── 04-flexisip.md
-│   ├── 05-coturn.md
-│   ├── 06-xmobile-admin.md
-│   ├── 07-push.md
-│   └── 08-catalog.md
+├── quickstart/                  # Index files + split sections (≤600 chars, each starts with "Шаг N")
+│   ├── 01-prepare.md            # Index → 01-1a-*, 01-2-*, ...
+│   ├── 01-1a-docker-repo.md     # Шаг 1: Docker (репозиторий)
+│   ├── 01-1b-docker-install.md  # Шаг 1: Docker (установка)
+│   ├── 01-1c-docker-note.md     # Шаг 1: Docker (рекомендации)
+│   ├── 01-1d-docker-repo-add.md # Шаг 1: Docker (репозиторий, добавление)
+│   ├── 01-2-go.md               # Шаг 1: Go
+│   ├── 01-3-check.md            # Шаг 1: Проверка
+│   ├── 01-4-checkcommand.md     # Шаг 1: checkCommand
+│   ├── 02-mysql.md              # Index → 02-1a-*, 02-2-*, ...
+│   ├── 02-1a-install-mysql.md   # Шаг 2: Установка MySQL
+│   ├── 02-1b-install-mariadb.md # Шаг 2: Установка MariaDB
+│   ├── 02-1c-install-check.md   # Шаг 2: Проверка установки
+│   ├── 02-2-createdb.md         # Шаг 2: Создание базы
+│   ├── 02-3a-createusers-create.md  # Шаг 2: CREATE USER
+│   ├── 02-3b-createusers-grant.md   # Шаг 2: GRANT
+│   ├── 02-4a-createtables-accounts1.md  # Шаг 2: tables (accounts, ч.1)
+│   ├── 02-4b-createtables-accounts2.md  # Шаг 2: tables (accounts, ч.2)
+│   ├── 02-4c-createtables-sessions.md   # Шаг 2: tables (admin_sessions)
+│   ├── 02-5-check.md            # Шаг 2: Проверка
+│   ├── 02-6-checkcommand.md     # Шаг 2: checkCommand
+│   ├── 03-redis.md              # Index → 03-1-*, 03-2-*, ...
+│   ├── 03-1-run.md              # Шаг 3: Запуск контейнера
+│   ├── 03-2-check.md            # Шаг 3: Проверка
+│   ├── 03-3-checkcommand.md     # Шаг 3: checkCommand
+│   ├── 04-flexisip.md           # Index → 04-1a-*, 04-2-*, ...
+│   ├── 04-1a-config-auth.md     # Шаг 4: Конфигурация (Auth)
+│   ├── 04-1b-config-registrar.md # Шаг 4: Конфигурация (Registrar)
+│   ├── 04-1c-config-router-media.md # Шаг 4: Конфигурация (Router + MediaRelay)
+│   ├── 04-2-run.md              # Шаг 4: Запуск контейнера
+│   ├── 04-3a-check.md           # Шаг 4: Проверка
+│   ├── 04-3b-check-note.md      # Шаг 4: Проверка (рекомендации)
+│   ├── 04-4-checkcommand.md     # Шаг 4: checkCommand
+│   ├── 05-coturn.md             # Index → 05-1-*, 05-2-*, ...
+│   ├── 05-1-install.md          # Шаг 5: Установка
+│   ├── 05-2-config.md           # Шаг 5: Конфигурация
+│   ├── 05-3-run.md              # Шаг 5: Запуск
+│   ├── 05-4a-check.md           # Шаг 5: Проверка
+│   ├── 05-4b-check-note.md      # Шаг 5: Проверка (рекомендации)
+│   ├── 05-5-checkcommand.md     # Шаг 5: checkCommand
+│   ├── 06-xmobile-admin.md      # Index → 06-1-*, 06-2-*, ...
+│   ├── 06-1-build.md            # Шаг 6: Сборка
+│   ├── 06-2-config.md           # Шаг 6: Конфигурация
+│   ├── 06-3-systemd.md          # Шаг 6: Systemd unit
+│   ├── 06-4-check.md            # Шаг 6: Проверка
+│   ├── 06-5-checkcommand.md     # Шаг 6: checkCommand
+│   ├── 07-push.md               # Index → 07-1-*, 07-2-*, ...
+│   ├── 07-1-getkey.md           # Шаг 7: Получение ключа
+│   ├── 07-2-config.md           # Шаг 7: Настройка Flexisip
+│   ├── 07-3-check.md            # Шаг 7: Проверка
+│   ├── 07-4-checkcommand.md     # Шаг 7: checkCommand
+│   ├── 08-catalog.md            # Index → 08-1-*, 08-2-*, ...
+│   ├── 08-1-dns.md              # Шаг 8: Каталог DNS
+│   ├── 08-2-ports.md            # Шаг 8: Проверка портов
+│   ├── 08-3-checklist.md        # Шаг 8: Полный чеклист
+│   ├── 08-4-next.md             # Шаг 8: Дальше
+│   └── 08-5-checkcommand.md     # Шаг 8: checkCommand
 ├── documents/
 │   ├── xmobile-admin/
 │   │   ├── ADMIN_API.md
