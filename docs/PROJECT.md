@@ -100,7 +100,7 @@ GET /api/domains
     │
     ▼
 [Сплиттер] RecursiveCharacterTextSplitter
-    chunk_size=800, overlap=150
+    chunk_size=600, overlap=150
     │
     ▼
 [Эмбеддинги] BAAI/bge-m3
@@ -227,7 +227,38 @@ sudo nginx -t && sudo systemctl reload nginx
 
 **Решение:**
 - В `app/rag/engine.py` добавлен `collection_name="langchain"` во всех 3 местах: `load_domain()`, `reindex_domain()`, `load_domain_existing()` (уже был)
+- **`search()` больше не использует `_db_cache`** — каждый запрос создаёт свежий `Chroma(...)` прямо из диска. Это предотвращает stale collection reference после переиндексации (новый UUID на диске, старый UUID в кэше → 500)
 - Переиндексация: `python scripts/index_domain.py --domain flexisip`
 - После рестарта — **200 OK** на первый запрос
 
 **Причина периодичности:** кэш `_db_cache` in-memory — работает пока процесс жив. При каждом рестарте (systemd restart) кэш сбрасывается. При запуске с `--reload` (start-dev.sh) — частые рестарты → частые 500.
+
+### Stale collection после переиндексации (без перезапуска)
+
+**Статус:** Решено (фикс в `search()`, строки 148-174 engine.py)
+
+**Проблема:** После `reindex_domain()` на диске создаётся новая коллекция ChromaDB с новым UUID. Uvicorn-процесс держит в `_db_cache` старую ссылку на Chroma с мёртвым UUID. Следующий запрос к `/api/chat` → **500 "Collection does not exist"**.
+
+**Решение:** `search()` в `app/rag/engine.py` больше не доверяет `_db_cache`. При `db_path.exists()` — создаётся новый `Chroma(...)` из диска перед каждым поиском. Кэш `_db_cache` используется только для `load_domain()` (первичное создание), но не для `search()`.
+
+**Тест без перезапуска Uvicorn:**
+```bash
+# Переиндексировать
+python scripts/index_domain.py --domain flexisip
+# Проверить (без рестарта uvicorn)
+curl -s -X POST http://127.0.0.1:8000/api/chat \
+  -d '{"domain":"flexisip","question":"test","k":1}'
+→ 200 OK (не 500)
+```
+
+### Полная проверка при переиндексации
+
+**Статус:** Решено (фикс в `scripts/index_domain.py`)
+
+Скрипт `index_domain.py` теперь выполняет полную проверку:
+
+1. **Pre-index health check** — проверяет `/api/health` (3 попытки, задержка 2с)
+2. **Реальная индексация** — `reindex_domain()`
+3. **Post-index verification** — тестовый запрос к `/api/chat` с проверкой 200 + непустые chunks
+
+Если post-index проверка падает — домен помечается как FAILED, скрипт возвращает exit code 1.

@@ -20,7 +20,7 @@ class RAGEngine:
             model_name='BAAI/bge-m3'
         )
         self.splitter = RecursiveCharacterTextSplitter(
-            chunk_size=800,
+            chunk_size=600,
             chunk_overlap=150
         )
         self._db_cache: dict[str, Chroma] = {}
@@ -138,11 +138,25 @@ class RAGEngine:
         Search the knowledge base.
         
         Returns a list of chunks with relevance scores.
+        
+        NOTE: Always creates a fresh Chroma instance from disk.
+        This avoids stale collection references after reindexing.
+        The in-memory _db_cache holds references to old collection UUIDs
+        and must NOT be used for search queries.
         """
         domain_path = self._get_domain_path(domain_name)
         db_path = domain_path / 'chroma_db'
+        
         if db_path.exists():
-            db = self.load_domain_existing(domain_name)
+            # Fresh instance every time — never use _db_cache for search.
+            # After reindex the on-disk collection gets a new UUID;
+            # a cached Chroma instance would still point to the old UUID
+            # and raise "Collection does not exist" (HTTP 500).
+            db = Chroma(
+                persist_directory=str(db_path),
+                embedding_function=self.embeddings,
+                collection_name="langchain"
+            )
         else:
             db = self.load_domain(domain_name)
         
