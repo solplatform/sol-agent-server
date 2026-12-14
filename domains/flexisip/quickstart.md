@@ -4,9 +4,24 @@
 
 ### Шаг 1: Подготовка сервера
 
+**Docker** — пакет `docker-compose-plugin` отсутствует в стандартных репозиториях Ubuntu. Сначала добавьте официальный Docker-репозиторий:
+
 ```bash
 sudo apt update
-sudo apt install -y docker.io docker-compose-plugin mysql-server nginx php-fpm \
+sudo apt install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt update
+```
+
+> **Примечание:** Если `apt install docker-compose-plugin` выдаёт `Unable to locate package`, значит Docker-репозиторий не подключён — выполните шаги выше. В крайнем случае можно установить Compose плагин вручную, но это не рекомендуется, так как он не будет обновляться автоматически.
+
+Теперь устанавливайте всё остальное:
+
+```bash
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin mysql-server nginx php-fpm \
   python3-pip git curl redis-tools
 sudo systemctl enable --now docker
 ```
@@ -16,6 +31,8 @@ Go нужен для сборки Admin (версия ≥ указанной в 
 Проверка:
 
 ```bash
+sudo docker run hello-world
+docker compose version
 docker --version
 mysql --version
 nginx -v
