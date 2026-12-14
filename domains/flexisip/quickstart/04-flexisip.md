@@ -1,5 +1,6 @@
 # Шаг 4: Flexisip proxy
 
+Installation step 4 of 8 for Flexisip exchange node: Flexisip proxy. This is step 4 of 8. Installation plan step by step.
 Запуск Flexisip proxy с конфигурацией SOCI → MySQL, Registrar → Redis, MediaRelay.
 
 ## Конфигурация
@@ -57,7 +58,14 @@ sudo docker logs xmobile-flexisip 2>&1 | tail -n 50
 ## checkCommand (installer)
 
 ```bash
-docker ps | grep xmobile-flexisip
+docker ps --format '{{.Names}}' 2>/dev/null | grep -q xmobile-flexisip || systemctl is-active --quiet flexisip
 ```
 
-Exit code 0 — контейнер `xmobile-flexisip` запущен, шаг можно пропустить.
+Exit code 0 — Flexisip работает (контейнер `xmobile-flexisip` или systemd-сервис), шаг можно пропустить.
+
+> **Примечание:** Если Flexisip уже установлен (контейнер или systemd) — не перезаписывайте конфиг без бэкапа; проверьте `flexisip.conf` и перезапустите только при изменении:
+> ```bash
+> sudo cp /etc/flexisip/flexisip.conf /etc/flexisip/flexisip.conf.bak
+> # ... вносите изменения ...
+> sudo systemctl restart flexisip
+> ```

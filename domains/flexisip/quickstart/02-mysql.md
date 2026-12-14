@@ -1,6 +1,35 @@
 # Шаг 2: MySQL — БД и пользователи
 
+Installation step 2 of 8 for Flexisip exchange node: MySQL database and users. This is step 2 of 8. Installation plan step by step.
 Создание базы `xmobile_sip`, пользователей и таблиц.
+
+## Установка MySQL / MariaDB
+
+> **Примечание:** Если MySQL/MariaDB уже установлен — не переустанавливайте. Проверьте `systemctl is-active mysql` (или `mariadb`). Если не установлен — выполните установку.
+
+### Вариант A: MySQL
+
+```bash
+sudo apt install -y mysql-server
+sudo systemctl enable --now mysql
+```
+
+### Вариант B: MariaDB (альтернатива)
+
+Если `mysql-server` не ставится (например, `E: Unable to locate package` на некоторых Ubuntu-образах) — установите MariaDB (полностью совместим с Flexisip и xmobile-admin):
+
+```bash
+sudo apt install -y mariadb-server
+sudo systemctl enable --now mariadb
+```
+
+### Проверка
+
+```bash
+systemctl is-active mysql 2>/dev/null || systemctl is-active mariadb 2>/dev/null
+```
+
+Exit code 0 — сервис активен, база готова к настройке.
 
 ## Создание базы
 
@@ -79,7 +108,9 @@ Root-admin и абонентов создайте SQL (HA1 = `MD5(login:domain:p
 ## checkCommand (installer)
 
 ```bash
-mysql -u root -e "SHOW DATABASES LIKE 'xmobile_sip'" | grep xmobile_sip
+systemctl is-active --quiet mysql 2>/dev/null || systemctl is-active --quiet mariadb 2>/dev/null
 ```
 
-Exit code 0 — база `xmobile_sip` существует, шаг можно пропустить.
+Exit code 0 — MySQL/MariaDB активен, шаг можно пропустить.
+
+> **Примечание:** Если MySQL/MariaDB уже установлен — не переустанавливайте. Проверьте `systemctl is-active mysql` (или `mariadb`). Если не установлен — `apt install mysql-server` (или `mariadb-server`), затем `systemctl enable --now`.

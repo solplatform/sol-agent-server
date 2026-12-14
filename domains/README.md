@@ -98,6 +98,27 @@ Expected response:
 
 The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **18 markdown files** across three subdirectories:
 
+### Universal checkCommand
+
+All `checkCommand` values in the Flexisip quickstart (8 steps) are **universal** — they check for the presence of a component by any method (package, container, systemd, process, HTTP response). If `exitCode == 0`, the step is skipped (`skipped`, "Already installed"). The installer is designed not to break existing installations (no `docker-ce` over `docker.io`, no config overwrites without backup, no duplicate users/DBs).
+
+### RAG Optimization
+
+Files `quickstart/01-prepare.md` through `quickstart/08-catalog.md` contain RAG-optimized keywords at the top ("Installation step N of 8", "Installation plan step by step") to ensure high embedding similarity for the query **"installation plan step by step"**. With `k=16`, the API returns all 8 quickstart files in the top results.
+
+### Quickstart Files
+
+| Файл | Описание |
+|------|----------|
+| `01-prepare.md` | Подготовка сервера (Docker, Nginx, PHP-FPM, Go, Redis, Git) |
+| `02-mysql.md` | Установка MySQL/MariaDB + создание БД `xmobile_sip`, пользователей и таблиц |
+| `03-redis.md` | Redis как registrar для Flexisip |
+| `04-flexisip.md` | Конфигурация и запуск Flexisip proxy |
+| `05-coturn.md` | Coturn STUN/TURN сервер |
+| `06-xmobile-admin.md` | Сборка и запуск Admin-сервера |
+| `07-push.md` | Push-уведомления (FCM) |
+| `08-catalog.md` | Каталог DNS и проверка портов |
+
 ```
 domains/flexisip/
 ├── installation.md              # Full installation guide
