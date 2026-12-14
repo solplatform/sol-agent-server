@@ -101,6 +101,7 @@ The `domains/flexisip/` directory is the production domain for the Flexisip proj
 ```
 domains/flexisip/
 ├── installation.md              # Full installation guide
+├── quickstart.md                # Quick start — самодостаточный план установки для RAG
 ├── documents/
 │   ├── xmobile-admin/
 │   │   ├── ADMIN_API.md
