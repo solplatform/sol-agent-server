@@ -65,7 +65,7 @@ python scripts/index_domain.py --domain <name>
 
 This will:
 - Read all `.md` and `.pdf` files recursively
-- Split them into chunks (800 chars, 150 overlap)
+- Split them into chunks (600 chars, 150 overlap)
 - Generate embeddings using `BAAI/bge-m3`
 - Store the vector index in `domains/<name>/chroma_db/`
 
@@ -101,7 +101,16 @@ The `domains/flexisip/` directory is the production domain for the Flexisip proj
 ```
 domains/flexisip/
 ├── installation.md              # Full installation guide
-├── quickstart.md                # Quick start — самодостаточный план установки для RAG
+├── quickstart.md                # Quick start — оглавление со ссылками на 8 шагов
+├── quickstart/                  # 8 отдельных файлов по одному на шаг (для RAG)
+│   ├── 01-prepare.md
+│   ├── 02-mysql.md
+│   ├── 03-redis.md
+│   ├── 04-flexisip.md
+│   ├── 05-coturn.md
+│   ├── 06-xmobile-admin.md
+│   ├── 07-push.md
+│   └── 08-catalog.md
 ├── documents/
 │   ├── xmobile-admin/
 │   │   ├── ADMIN_API.md
