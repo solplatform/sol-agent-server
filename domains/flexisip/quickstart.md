@@ -8,12 +8,14 @@
 
 | # | Шаг | Файл |
 |---|-----|------|
-| 1 | Подготовка сервера (Docker, пакеты, Go) | [01-prepare.md](quickstart/01-prepare.md) |
+| 1 | Подготовка сервера (Docker, пакеты) | [01-prepare.md](quickstart/01-prepare.md) |
+| 1a | Go (для сборки xmobile-admin) | [01-2-go.md](quickstart/01-2-go.md) |
 | 2 | MySQL — БД и пользователи | [02-mysql.md](quickstart/02-mysql.md) |
 | 3 | Redis (Registrar) | [03-redis.md](quickstart/03-redis.md) |
 | 4 | Flexisip proxy | [04-flexisip.md](quickstart/04-flexisip.md) |
 | 5 | Coturn (STUN/TURN) | [05-coturn.md](quickstart/05-coturn.md) |
-| 6 | xmobile-admin | [06-xmobile-admin.md](quickstart/06-xmobile-admin.md) |
+| 6 | xmobile-admin (сборка, systemd) | [06-xmobile-admin.md](quickstart/06-xmobile-admin.md) |
+| 6a | Geo БД Sypex (SxGeoCity.dat) | [06a-geo.md](quickstart/06a-geo.md) |
 | 7 | Push (FCM) — JSON в tmpfs | [07-push.md](quickstart/07-push.md) |
 | 8 | Каталог и дымовая проверка портов | [08-catalog.md](quickstart/08-catalog.md) |
 
@@ -36,7 +38,7 @@
 
 ## После установки
 
-После выполнения всех 8 шагов проверьте:
+После выполнения всех шагов проверьте:
 
 ```bash
 curl -fsS http://PLACEHOLDER_ADMIN_HOST/health

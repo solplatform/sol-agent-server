@@ -1,10 +1,13 @@
-# Flexisip Installation Plan — List of Steps
+# Flexisip Installation Plan — 10 Steps
 
-1. Подготовка сервера | checkCommand: `command -v docker`
-2. MySQL | checkCommand: `systemctl is-active mysql`
-3. Redis | checkCommand: `redis-cli ping`
-4. Flexisip proxy | checkCommand: `docker ps | grep xmobile-flexisip`
-5. Coturn | checkCommand: `systemctl is-active coturn`
-6. xmobile-admin | checkCommand: `curl -sf http://PLACEHOLDER_ADMIN_HOST/health`
-7. Push FCM | checkCommand: `test -s /dev/shm/firebase-service-account.json`
-8. Каталог | checkCommand: `curl -sf https://<catalog>/v1/resolve?domain=<domain>`
+List of steps for Flexisip installation. Installation plan step by step.
+1. Сервер | `command -v docker`
+2. Go | `go version`
+3. MySQL | `mysql --version`
+4. Redis | `redis-cli ping`
+5. Flexisip proxy | `docker ps | grep xmobile`
+6. Coturn | `coturn -v`
+7. xmobile-admin | `curl -sf PLACEHOLDER_ADMIN_HOST/health`
+8. Geo БД | `test -s /opt/xmobile/admin/geo/SxGeoCity.dat`
+9. Push | `test -s /dev/shm/firebase-service-account.json`
+10. Каталог | `curl -sf <catalog>/v1/resolve?domain=<domain>`
