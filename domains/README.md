@@ -112,6 +112,7 @@ Flexisip docs use a **three-layer** architecture to avoid duplication while supp
 
 - **§1–§17:** Full installation guide (MySQL, Redis, Flexisip, Coturn, Admin, Push, Conference, LIME, File-transfer, Catalog, Client, Checklist, Security)
 - **§18:** Docker-рекомендация для РФ (Docker Hub, `etnperlong/flexisip:latest` — 331 MB, без Incus). Включает: доступность источников в РФ, сравнение способов, команды установки, production-чеклист.
+- **§19:** TLS-сертификат (Nginx + Certbot). Домен запрашивается у пользователя, Certbot `--nginx -d <domain>`, пути к fullchain.pem + privkey.pem подставляются в `flexisip.conf` [global], transports=sips:<domain> на 5061.
 
 **Duplication policy:** installation.md contains full configs and troubleshooting; quickstart/ files contain minimal commands with links back to installation.md sections ("подробнее — §6.1"). Commands are **not** copied from quickstart/ into installation.md — each layer serves a different purpose.
 

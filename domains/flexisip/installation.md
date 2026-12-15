@@ -849,6 +849,119 @@ docker run -d --name flexisip --network host \
 
 ---
 
+## 19. TLS-сертификат (Nginx + Certbot)
+
+Flexisip требует TLS-сертификат с **SAN = domain** (identity-домен пользователя). Без сертификата клиенты не подключатся к SIPS (5061).
+
+### 19.1. Запрос домена
+
+Запросите у пользователя **identity-домен** (например `sip.example.com` или `example.com`). Домен должен:
+- Иметь **A-запись**, указывающую на IP сервера
+- Быть **доступен по порту 80** (HTTP-01 challenge Certbot)
+- Совпадать с **SAN** в сертификате
+
+### 19.2. Установка Nginx + Certbot
+
+```bash
+sudo apt-get update
+sudo apt-get install -y nginx certbot python3-certbot-nginx
+```
+
+### 19.3. Получение сертификата
+
+```bash
+# Запрос сертификата Let's Encrypt для домена
+sudo certbot --nginx -d <domain>
+
+# При первом запуске:
+# 1. Введите email для уведомлений
+# 2. Согласитесь с условиями
+# 3. Выберите redirect HTTP → HTTPS (рекомендуется)
+```
+
+Сертификат будет сохранён в:
+- **Полный цепочечный сертификат:** `/etc/letsencrypt/live/<domain>/fullchain.pem`
+- **Закрытый ключ:** `/etc/letsencrypt/live/<domain>/privkey.pem`
+- **Полный сертификат:** `/etc/letsencrypt/live/<domain>/cert.pem`
+
+### 19.4. Автообновление
+
+Certbot устанавливает systemd timer для автоматического обновления:
+
+```bash
+# Проверка статуса таймера
+systemctl status certbot.timer
+
+# Проверка последнего обновления
+certbot certificates
+```
+
+Let's Encrypt сертификаты действительны 90 дней, Certbot обновляет за 30 дней до истечения.
+
+### 19.5. Конфигурация Flexisip
+
+Подставьте пути к сертификатам в `flexisip.conf`:
+
+```ini
+[global]
+tls-certificates-file=/etc/letsencrypt/live/<domain>/fullchain.pem
+tls-certificates-private-key=/etc/letsencrypt/live/<domain>/privkey.pem
+tls-required=true
+```
+
+### 19.6. Transports (SIPS на 5061)
+
+В `flexisip.conf` укажите transport для TLS:
+
+```ini
+[module::Transports]
+enabled=true
+
+[module::Transports::5061]
+protocol=tls
+port=5061
+bind=0.0.0.0
+transport=tls
+```
+
+Или через CLI при запуске:
+```bash
+docker run -d --name flexisip --network host \
+  -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+  etnperlong/flexisip:latest \
+  --transports=sips:<domain>
+```
+
+### 19.7. Firewall
+
+Откройте порты:
+```bash
+# SIP TCP (plain)
+sudo ufw allow 5060/tcp
+# SIPS TLS
+sudo ufw allow 5061/tcp
+# HTTP (только для Certbot, можно закрыть после получения сертификата)
+sudo ufw allow 80/tcp
+# HTTPS (для LIME, file-transfer, Admin)
+sudo ufw allow 443/tcp
+```
+
+### 19.8. Проверка
+
+```bash
+# Сертификат валиден
+curl -sI --resolve <domain>:443:<server-ip> https://<domain> | head -5
+
+# Проверка SAN
+echo | openssl s_client -connect <domain>:5061 -servername <domain> 2>/dev/null | \
+  openssl x509 -noout -text 2>/dev/null | grep -A1 "Subject Alternative Name"
+
+# Flexisip слушает 5061
+ss -tlnp | grep 5061
+```
+
+---
+
 ## 17. Что не входит в этот документ
 
 - Пошаговые имена скриптов/путей конкретного репозитория хоста (они меняются).  
