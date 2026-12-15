@@ -104,6 +104,8 @@ All `checkCommand` values in the Flexisip quickstart (8 steps) are **universal**
 
 ### RAG Optimization
 
+`00-plan.md` contains the full list of 8 installation steps (step, title, checkCommand) in a single chunk (≤600 chars). With `k=1`, the API returns the entire plan — the LLM extracts all 8 steps from it.
+
 Files `quickstart/0N-M-*.md` contain RAG-optimized keywords at the top ("Installation step N of 8", "Installation plan step by step") to ensure high embedding similarity for the query **"installation plan step by step"**. With `k=16`, the API returns all quickstart files in the top results.
 
 ### Chunking Strategy
