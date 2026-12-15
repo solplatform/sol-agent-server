@@ -100,11 +100,11 @@ The `domains/flexisip/` directory is the production domain for the Flexisip proj
 
 ### Universal checkCommand
 
-All `checkCommand` values in the Flexisip quickstart (8 steps) are **universal** — they check for the presence of a component by any method (package, container, systemd, process, HTTP response). If `exitCode == 0`, the step is skipped (`skipped`, "Already installed"). The installer is designed not to break existing installations (no `docker-ce` over `docker.io`, no config overwrites without backup, no duplicate users/DBs).
+All `checkCommand` values in the Flexisip quickstart (10 steps) are **universal** — they check for the presence of a component by any method (package, container, systemd, process, HTTP response). If `exitCode == 0`, the step is skipped (`skipped`, "Already installed"). The installer is designed not to break existing installations (no `docker-ce` over `docker.io`, no config overwrites without backup, no duplicate users/DBs).
 
 ### RAG Optimization
 
-`00-plan.md` contains the full list of 8 installation steps (step, title, checkCommand) in a single chunk (≤600 chars). With `k=1`, the API returns the entire plan — the LLM extracts all 8 steps from it.
+`00-plan.md` contains the full list of 10 installation steps (step, title, checkCommand) in a single chunk (≤600 chars). With `k=1`, the API returns the entire plan — the LLM extracts all 10 steps from it. Includes Go, xmobile-admin build, and Geo DB Sypex steps.
 
 Files `quickstart/0N-M-*.md` contain RAG-optimized keywords at the top ("Installation step N of 8", "Installation plan step by step") to ensure high embedding similarity for the query **"installation plan step by step"**. With `k=16`, the API returns all quickstart files in the top results.
 
