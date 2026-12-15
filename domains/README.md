@@ -108,6 +108,11 @@ Flexisip docs use a **three-layer** architecture to avoid duplication while supp
 | **Quickstart** | `quickstart/0N-*.md` | Step-by-step commands (split into ≤600 char files) | `k=16` → all steps returned |
 | **Reference** | `installation.md` | Detailed reference (full configs, troubleshooting, edge cases) | Deep queries return specific sections |
 
+### Key Sections in installation.md
+
+- **§1–§17:** Full installation guide (MySQL, Redis, Flexisip, Coturn, Admin, Push, Conference, LIME, File-transfer, Catalog, Client, Checklist, Security)
+- **§18:** Docker-рекомендация для РФ (Docker Hub, `etnperlong/flexisip:latest` — 331 MB, без Incus). Включает: доступность источников в РФ, сравнение способов, команды установки, production-чеклист.
+
 **Duplication policy:** installation.md contains full configs and troubleshooting; quickstart/ files contain minimal commands with links back to installation.md sections ("подробнее — §6.1"). Commands are **not** copied from quickstart/ into installation.md — each layer serves a different purpose.
 
 ### Universal checkCommand

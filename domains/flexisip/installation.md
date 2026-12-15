@@ -722,6 +722,133 @@ redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 ---
 
+## 18. Анализ установки Flexisip — результаты проверки (2026-12-15)
+
+### 18.1. Как установлен Flexisip на рабочих инсталляциях
+
+#### PLACEHOLDER_PROD_SERVER (продакшен)
+- **Способ:** Docker (self-built образы)
+- **Образ:** `xmobile-flexisip:2.6.1-anti-push` (362 MB) — кастомный образ с патчами TrustedInbound + FCM push
+- **Базовый образ:** собирается из GitHub (`github.com/BelledonneCommunications/flexisip`) + Linphone SDK (GitLab)
+- **Dockerfile:** `deploy-PLACEHOLDER_PROD_SERVER/Dockerfile.flexisip-2.6.1-offline` (offline-сборка из pre-assembled source tree)
+- **Запуск:** `docker compose up -d` (compose в `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/deploy-PLACEHOLDER_PROD_SERVER/`)
+- **Зависимости в контейнере:** Redis :6380, Coturn :3478, conference :6064
+- **Systemd unit:** отсутствует (управление через docker compose)
+- **Конфиг:** `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/deploy-PLACEHOLDER_PROD_SERVER/flexisip.conf` (bind-mount в контейнер)
+- **Контейнеры:**
+  - `PLACEHOLDER_PROD_SERVER-flexisip` — `xmobile-flexisip:2.6.1-anti-push` (proxy)
+  - `PLACEHOLDER_PROD_SERVER-flexisip-redis` — `redis:7-alpine`
+  - `PLACEHOLDER_PROD_SERVER-flexisip-conference` — `xmobile-flexisip-conference:1.0`
+  - `PLACEHOLDER_PROD_SERVER-stun-coturn` — `coturn/coturn:latest`
+  - `amnezia-awg2` — VPN (не относится к Flexisip)
+
+#### xrp1 (lab)
+- **Способ:** Docker Compose
+- **Образ:** `xmobile-flexisip:deb-noble303` (356 MB) — из Linphone apt repo (alpha channel)
+- **Compose:** `PLACEHOLDER_DEPLOY_PATH/xmobile/deploy/docker-compose.yml`
+- **Сервисы:** Flexisip proxy, RegEvent :6065, Redis :6379, MariaDB :3307, Coturn :3478
+- **Сборка из исходников:** `build-flexisip-2.6.1-src/` — pre-assembled offline source tree, сборка на workstation с GitLab доступом
+
+### 18.2. Доступность источников в РФ (проверка 2026-12-15)
+
+| Источник | URL | Статус | Примечание |
+|----------|-----|--------|------------|
+| **GitHub** | `github.com/BelledonneCommunications/flexisip` | ✅ Доступен | HTTP 200, clone работает |
+| **Docker Hub** | `registry-1.docker.io` | ✅ Доступен | `docker pull` работает |
+| **GitLab (BC)** | `gitlab.com/belledonne-communications/externals/sofia-sip` | ❌ Заблокирован | Требуется auth, не клонируется |
+| **Linphone APT** | `download.linphone.org` | ❌ Заблокирован | Таймаут, недоступен |
+| **Docker Hub (web)** | `hub.docker.com` | ✅ Доступен | HTTP 200 |
+
+### 18.3. Итоги проверки источников (2026-12-15)
+
+#### Docker-образы
+- `etnperlong/flexisip:latest` — 331 MB, бинарник `/usr/local/bin/flexisip`, конфиг `/usr/local/etc/flexisip/flexisip.conf`, включает `flexisip`, `flexisip_cli.py`, `flexisip_pusher`
+- `leelai/flexisip:latest` — 852 MB, бинарник `/opt/belledonne-communications/bin/flexisip`, содержит `flexisip`, `flexisip_cli.py`, `flexisip_monitor.py`, `flexisip_pusher`, `flexisip_serializer`
+
+#### Сборка из GitHub
+- Clone `github.com/BelledonneCommunications/flexisip` — работает
+- Submodule `linphone-sdk` (публичный) — работает
+- Submodule `sofia-sip` (GitLab BC, приватный) — **недоступен** без auth
+- Вывод: Сборка из GitHub **невозможна** без доступа к приватному GitLab BC
+
+#### `apt install bc-flexisip`
+- `download.linphone.org` заблокирован в РФ
+
+### 18.4. Сравнение способов установки
+
+| Критерий | Docker (etnperlong) | Docker (leelai) | GitHub-сборка | apt bc-flexisip |
+|----------|---------------------|-----------------|---------------|-----------------|
+| Доступность в РФ | ✅ | ✅ | ❌ (sofia-sip submodule) | ❌ (linphone.org) |
+| Простота | ⭐⭐⭐ | ⭐⭐⭐ | ⭐ (нужен GitLab) | ⭐⭐⭐ (но недоступен) |
+| Размер образа | 331 MB | 852 MB | N/A | N/A |
+| Версия | Последняя (edge) | Последняя | Пингуемая | Пингуемая |
+| Self-built патчи | ❌ | ❌ | ✅ | ❌ |
+
+### 18.5. Рекомендация
+
+**Наиболее универсальный и простой способ установки Flexisip в РФ на сегодня:**
+
+#### Вариант 1: Docker-образ `etnperlong/flexisip:latest` (Рекомендуемый)
+
+**Почему:**
+- ✅ Docker Hub доступен в РФ
+- ✅ Минимальный образ (331 MB vs 852 MB у leelai)
+- ✅ Простая установка: `docker pull` + `docker run`
+- ✅ Содержит flexisip, flexisip_cli.py, flexisip_pusher, конфиг
+
+**Команды установки:**
+```bash
+docker pull etnperlong/flexisip:latest
+
+# Запуск (порт 5060 TCP, 5061 TLS):
+docker run -d \
+  --name flexisip \
+  --network host \
+  -v /path/to/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+  -v /path/to/certs:/certs:ro \
+  etnperlong/flexisip:latest
+
+# Проверка:
+docker logs flexisip
+ss -tlnp | grep 506
+```
+
+#### Вариант 2: Self-built Docker-образ (для продакшена)
+
+Если нужны кастомные патчи (TrustedInbound, FCM push, viaContainsUrlHost):
+```bash
+# На workstation с доступом к GitLab BC:
+cd xmobile-flexisip/deploy-PLACEHOLDER_PROD_SERVER
+docker build -f Dockerfile.flexisip-2.6.1-offline -t xmobile-flexisip:2.6.1-push .
+
+# Скопировать образ на сервер:
+docker save xmobile-flexisip:2.6.1-push | ssh root@<server> "docker load"
+
+# Запустить:
+docker run -d --name flexisip --network host \
+  -v /path/to/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+  xmobile-flexisip:2.6.1-push
+```
+
+#### Почему НЕ GitHub-сборка:
+- Submodule `sofia-sip` на GitLab BC приватный → без доступа к GitLab BC сборка невозможна
+- Системная `libsofia-sip-ua-dev` не совместима с CMakeLists.txt (жёсткий `add_subdirectory`)
+- Требует модификации CMakeLists.txt (не поддерживается)
+
+#### Почему НЕ `apt install bc-flexisip`:
+- `download.linphone.org` заблокирован в РФ (таймаут при подключении)
+
+### 18.6. Что нужно для production-установки
+
+1. **Хост:** Ubuntu 24.04 с Docker
+2. **Образ:** `etnperlong/flexisip:latest` для быстрого старта, self-built `xmobile-flexisip:2.6.1-push` для продакшена
+3. **Конфиг:** `flexisip.conf` (SOCI/MySQL, Registrar/Redis, Router, PushNotification)
+4. **Зависимости:** Redis (registrar), MySQL/MariaDB (SOCI auth), Coturn (STUN/TURN)
+5. **TLS:** Leaf-сертификат с SAN = domain (совпадает с Path/Record-Route)
+6. **FCM Push:** tmpfs + fetch на boot (см. §9 installation.md)
+
+---
+
 ## 17. Что не входит в этот документ
 
 - Пошаговые имена скриптов/путей конкретного репозитория хоста (они меняются).  
