@@ -96,7 +96,19 @@ Expected response:
 
 ## Real Example — Flexisip
 
-The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **65 markdown files** across three subdirectories:
+The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **66 markdown files** across three subdirectories:
+
+### Three-Layer Structure
+
+Flexisip docs use a **three-layer** architecture to avoid duplication while supporting different RAG retrieval patterns:
+
+| Layer | File(s) | Purpose | RAG usage |
+|-------|---------|---------|-----------|
+| **Plan** | `00-plan.md` | List of 10 steps (no commands, ≤600 chars) | `k=1` → entire plan in one chunk |
+| **Quickstart** | `quickstart/0N-*.md` | Step-by-step commands (split into ≤600 char files) | `k=16` → all steps returned |
+| **Reference** | `installation.md` | Detailed reference (full configs, troubleshooting, edge cases) | Deep queries return specific sections |
+
+**Duplication policy:** installation.md contains full configs and troubleshooting; quickstart/ files contain minimal commands with links back to installation.md sections ("подробнее — §6.1"). Commands are **not** copied from quickstart/ into installation.md — each layer serves a different purpose.
 
 ### Universal checkCommand
 

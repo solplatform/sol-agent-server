@@ -47,6 +47,7 @@
 - MySQL/MariaDB (host или контейнер)
 - nginx + PHP-FPM (LIME + file-transfer)
 - systemd
+- Go 1.26+ (для сборки xmobile-admin)
 - Python3 + `google-auth` (OAuth FCM v1 на хосте Flexisip)
 
 ### 3.2. Порты (firewall / DNAT)
