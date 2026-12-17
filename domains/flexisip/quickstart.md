@@ -1,6 +1,6 @@
 # Flexisip Quick Start — installation plan step by step
 
-Краткие команды для подъёма минимального обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin. Плейсхолдеры: `<password>`, `<public-ip>`, `<domain>`, `<project-number>`.
+Краткие команды для подъёма минимального обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin. Плейсхолдеры: `<password>`, `<public-ip>`, `<domain>`.
 
 Каждый шаг — отдельный самодостаточный файл для RAG.
 
