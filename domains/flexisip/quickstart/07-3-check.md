@@ -8,5 +8,5 @@ Exit code 0 — файл ключа существует и не пустой, �
 
 > **Примечание:** Если файл уже есть — не перезаписывайте; проверьте, что он не пустой и `project_number` совпадает с аккаунтом Firebase:
 > ```bash
-> python3 -c "import json; d=json.load(open('/dev/shm/firebase-service-account.json')); print(d.get('project_id'), d.get('project_number'))"
+> sudo python3 -c "import json; d=json.load(open('/dev/shm/firebase-service-account.json')); print(d.get('project_id'), d.get('project_number'))"
 > ```

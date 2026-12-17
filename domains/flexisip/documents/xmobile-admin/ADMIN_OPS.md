@@ -28,8 +28,8 @@ TLS: leaf каталога (DNS SAN = domain), по возможности **т�
 Health:
 
 ```bash
-curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
-# или https://PLACEHOLDER_ADMIN_HOST/health с -k при leaf SAN=domain
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
+# localhost: SAN сертификата = domain, поэтому -k
 ```
 
 ---
