@@ -401,10 +401,12 @@ JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `pr
 
 ```bash
 TARGET=/dev/shm/firebase-service-account.json
-curl -sf -m 10 "http://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
-chmod 600 "$TARGET"
-# chown под user Flexisip при необходимости
+sudo curl -sf -m 10 "http://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
+sudo chown root:root "$TARGET"
+sudo chmod 600 "$TARGET"
 ```
+
+Файл должен быть **root-owned**: `systemd-logind` с `RemoveIPC=yes` удаляет из `/dev/shm` файлы, принадлежащие пользователю, при завершении его последней сессии.
 
 Пустой ответ или ошибка curl → **не** стартовать Flexisip (push будет сломан тихим auth error).
 
@@ -449,11 +451,11 @@ sudo systemctl enable flexisip-fetch-firebase.service
 # unit Flexisip уже enabled — после reboot: fetch → flexisip
 ```
 
-**Docker-Flexisip:** oneshot на **хосте** до `docker start` / в `depends_on`+entrypoint, который ждёт появления файла. Bind-mount только файла:
+**Docker-Flexisip:** oneshot на **хосте** до `docker start` / в `depends_on`+entrypoint, который ждёт появления файла. Монтируйте каталог `/dev/shm` (иначе при отсутствии файла Docker создаст каталог на месте файла):
 
 ```yaml
 volumes:
-  - /dev/shm/firebase-service-account.json:/dev/shm/firebase-service-account.json:ro
+  - /dev/shm:/dev/shm:ro
 ```
 
 В `flexisip.conf` **внутри** контейнера — путь, совпадающий с mount (см. справа). User процесса в контейнере должен читать файл.
