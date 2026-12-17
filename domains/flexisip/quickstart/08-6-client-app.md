@@ -1,10 +1,14 @@
-Шаг 8: Клиент XMobile (Android)
+Шаг 8: Приглашение и клиент SolSIP (XMobile)
 
-Клиент XMobile — форк linphone-android: репозиторий `xrpchange/xmobile` (`android/`).
-На этой машине: `/media/serj/Windows Pro1/xampp/htdocs/Projects/xmobile/android`
-(Windows: `C:\xampp\htdocs\Projects\xmobile\android`).
+Установите: https://solplatform.github.io/#apps
 
-APK: `app/build/outputs/apk/solsip/debug/solsip-debug.apk` (release: `solsip-release.apk`);
-сборка/установка на телефон: `build-install-debug.cmd`.
-Вход в приложение: Domain = `<domain>`, логин `admin`, пароль `<admin-password>`.
-Другие ОС — отдельные реализации клиента, документация общая (`xmobile`).
+Данные для регистрации:
+Логин: admin
+Пароль: <admin-password>
+Домен: <domain>
+
+Остальные параметры оставьте по умолчанию.
+
+Пароль можно будет потом сменить: «Настройки аккаунта → Расширенные настройки → Сменить пароль».
+
+Проверка: после входа REGISTER должен стать зелёным; для звонка создайте второго абонента в Admin.

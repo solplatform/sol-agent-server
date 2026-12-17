@@ -22,6 +22,7 @@
 | 7 | Push (FCM) — JSON в tmpfs | [07-push.md](quickstart/07-push.md) |
 | 8 | Проверка портов и клиент | [08-verify.md](quickstart/08-verify.md) |
 | 8.1 | Клиент XMobile (Android) | [08-6-client-app.md](quickstart/08-6-client-app.md) |
+| 8.2 | Проверка поднятого сервера | [08-7-server-check.md](quickstart/08-7-server-check.md) |
 
 ## checkCommand (installer)
 
@@ -42,6 +43,19 @@
 
 ## После установки
 
+Установщик выдаёт приглашение через RAG (`quickstart/08-6-client-app.md`):
+
+Установите: https://solplatform.github.io/#apps
+
+Данные для регистрации:
+Логин: admin
+Пароль: <admin-password>
+Домен: <domain>
+
+Остальные параметры оставьте по умолчанию.
+
+Пароль можно будет потом сменить: «Настройки аккаунта → Расширенные настройки → Сменить пароль».
+
 После выполнения всех шагов проверьте:
 
 ```bash
@@ -51,5 +65,7 @@ mysql -u flexisip -p'<flexisip-password>' -e "SELECT COUNT(*) FROM accounts;" xm
 test -s /dev/shm/firebase-service-account.json && echo firebase_ok
 ss -tlnp | grep -E '5060|5061|8092'
 ```
+
+Логи и проверка поднятого сервера — [quickstart/08-7-server-check.md](quickstart/08-7-server-check.md).
 
 REGISTER с клиента (Domain = `<domain>`, Proxy пусто) → same-domain звонок → swipe+push.

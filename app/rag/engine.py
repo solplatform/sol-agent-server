@@ -40,7 +40,14 @@ ABOUT_QUERY_RE = re.compile(
     re.IGNORECASE,
 )
 CLIENT_APP_QUERY_RE = re.compile(
-    r"(?:client\s+app|android\s+install|мобильн\w*\s+приложен)", re.IGNORECASE
+    r"(?:client\s+app|android\s+install|мобильн\w*\s+приложен|приглаш\w*|invit\w*)",
+    re.IGNORECASE,
+)
+SERVER_CHECK_QUERY_RE = re.compile(
+    r"(?:(?:verify|check)\s+(?:the\s+|a\s+)?(?:raised\s+|deployed\s+|installed\s+)?server)"
+    r"|(?:server\s+(?:verification|check|health\s+check))"
+    r"|(?:провер\w*\s+(?:поднят\w*\s+|работающ\w*\s+)?сервер)",
+    re.IGNORECASE,
 )
 
 _embeddings: Optional[SentenceTransformerEmbeddings] = None
@@ -230,6 +237,10 @@ class RAGEngine:
             client = domain_path / "quickstart" / "08-6-client-app.md"
             if client.exists():
                 return ["quickstart/08-6-client-app.md"]
+        if SERVER_CHECK_QUERY_RE.search(question):
+            check = domain_path / "quickstart" / "08-7-server-check.md"
+            if check.exists():
+                return ["quickstart/08-7-server-check.md"]
         return []
 
     def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:

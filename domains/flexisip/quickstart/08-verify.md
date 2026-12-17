@@ -11,3 +11,4 @@ Installation step 8 of 8 for Flexisip exchange node: port verification and clien
 - [08-4: Дальше](08-4-next.md)
 - [08-5: checkCommand (installer)](08-5-checkcommand.md)
 - [08-6: Клиент XMobile (Android)](08-6-client-app.md)
+- [08-7: Проверка поднятого сервера](08-7-server-check.md)
