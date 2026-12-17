@@ -1,7 +1,7 @@
 Шаг 4: checkCommand (installer)
 
 ```bash
-sudo docker inspect -f '{{.State.Status}}' xmobile-flexisip 2>/dev/null | grep -qx running
+sudo docker top xmobile-flexisip >/dev/null
 ```
 
 Exit code 0 — контейнер `xmobile-flexisip` именно `running` (не restarting), шаг можно пропустить.
