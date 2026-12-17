@@ -2,8 +2,7 @@
 
 Installation step 2 of 8. Installation plan step by step.
 
-- [02-1a: MySQL](02-1a-install-mysql.md)
-- [02-1b: MariaDB](02-1b-install-mariadb.md)
+- [02-1a: MySQL/MariaDB](02-1a-install-mysql.md)
 - [02-1c: Проверка](02-1c-install-check.md)
 - [02-2: База](02-2-createdb.md)
 - [02-3a: CREATE](02-3a-createusers-create.md)

@@ -12,6 +12,7 @@ enabled=true
 firebase=true
 firebase-service-accounts=<project-number>:/dev/shm/firebase-service-account.json
 EOF
+sudo docker restart xmobile-flexisip
 ```
 
 На хосте: `pip3 install google-auth`. Docker-Flexisip: bind-mount файла из `/dev/shm`.
