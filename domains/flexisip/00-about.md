@@ -5,4 +5,4 @@ About Flexisip: overview, purpose, links. Flexisip — открытый SIP/IM-�
 XMobile / SolPlatform — форк Linphone/Flexisip: https://solplatform.github.io
 Клиент XMobile — форк linphone-android: https://www.linphone.org , https://github.com/BelledonneCommunications/linphone-android
 
-Настраиваем SIP/IM-обменник (Flexisip, Redis, MySQL, Coturn, MediaRelay, TLS, Push FCM, xmobile-admin, каталог DNS) и клиент XMobile (Android).
+Настраиваем SIP/IM-обменник (Flexisip, Redis, MySQL, Coturn, MediaRelay, TLS, Push FCM, xmobile-admin) и клиент XMobile (Android).
