@@ -37,10 +37,9 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
              ▼                             ▼
 ┌─────────────────────────────────────────┐  ┌──────────────────────────────┐
 │  Локальная машина                        │  │  Сервер (PLACEHOLDER_PROD_SERVER)       │
-│  uvicorn :8000 (systemd, без --reload)   │  │  PLACEHOLDER_DEPLOY_PATH/Projects/       │
-│  start-dev.sh содержит --reload          │  │  sol-agent-server/            │
-│  (для ручного запуска — не использовать  │  │  uvicorn :8002                │
-│   в проде)                               │  │                              │
+│  uvicorn :8000 (systemd, без --reload)   │  │  <deploy-path>/sol-agent-server/ │
+│  start-dev.sh: uvicorn :8000, без --reload│  │  uvicorn 127.0.0.1:8002       │
+│                                          │  │  (start-prod.sh)              │
 └─────────────────────────────────────────┘  └──────────────────────────────┘
 ```
 
@@ -52,19 +51,19 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
 
 ```
 app/
-├── main.py              # FastAPI app, CORS, middleware
+├── main.py              # FastAPI app, CORS, lifespan
 ├── config.py            # pydantic-settings (.env)
 ├── core/
-│   ├── logging.py       # Console + RotatingFileHandler
-│   └── security.py      # X-API-Key verification
+│   ├── logging.py       # Единый logger `solagent`: console + RotatingFileHandler (logs/app.log)
+│   └── security.py      # Зарезервировано под auth (сейчас пусто; аутентификации нет)
 ├── api/routes/
 │   ├── health.py        # GET /api/health
 │   ├── domains.py       # GET /api/domains
-│   └── chat.py          # POST /api/chat — RAG retrieval only
-├── domains/manager.py   # Список/проверка доменов
-├── models/schemas.py    # Pydantic схемы
-├── rag/engine.py        # RAG: split -> embed -> ChromaDB -> search
-└── __init__.py          # pysqlite3 monkey-patch
+│   └── chat.py          # POST /api/chat — RAG retrieval only (sync, threadpool)
+├── domains/manager.py   # Список/проверка доменов (игнорирует `_`/`.`)
+├── models/schemas.py    # Pydantic схемы (k: 1..50, question ≤4000)
+├── rag/engine.py        # RAG: split -> embed (singleton) -> ChromaDB -> search
+└── __init__.py          # pysqlite3 monkey-patch (если установлен)
 ```
 
 ### API Endpoints
@@ -79,8 +78,11 @@ GET /api/health
 ```
 POST /api/chat
 Body: {"domain": "flexisip", "question": "...", "k": 4}
+  domain: 1..64 символов; question: 1..4000; k: 1..50 (по умолчанию 4)
 → {"domain": "flexisip", "chunks": [{"text", "source", "score"}]}
 ```
+Ошибки: 404 — домен не найден; 500 — внутренняя ошибка RAG (детали только в `logs/app.log`,
+клиенту возвращается `Internal RAG error (see server logs)`).
 
 **Domains**
 ```
@@ -93,27 +95,38 @@ GET /api/domains
 ## RAG Pipeline
 
 ```
-Документы (.md, .pdf)
+Документы (.md, .txt, .pdf)
     │
     ▼
-[Парсер] unstructured + pypdf
+[Парсер] native UTF-8 (.md/.txt) + pypdf (.pdf; ошибки парсинга → warning, файл пропускается)
     │
     ▼
 [Сплиттер] RecursiveCharacterTextSplitter
     chunk_size=600, overlap=150
     │
     ▼
-[Эмбеддинги] BAAI/bge-m3
+[Эмбеддинги] BAAI/bge-m3 (singleton на процесс, normalize_embeddings=True)
     │
     ▼
-[ChromaDB] persist → domains/{name}/chroma_db/
+[ChromaDB] persist → domains/{name}/chroma_db/ (collection "langchain", cosine)
+    переиндексация атомарная: chroma_db.tmp/ → swap → chroma_db/
     │
     ▼
-[Поиск] similarity_search_with_relevance_scores(k=4)
+[Поиск] fresh Chroma из диска → similarity_search_with_relevance_scores
+    k = min(k, число чанков); опционально RAG_MIN_SCORE
     │
     ▼
 [Ответ] chunks → клиент генерирует ответ через LLM
 ```
+
+- Игнорируются каталоги/файлы, начинающиеся с `_` или `.`, а также `chroma_db/` и `logs/`.
+- Один `RAGEngine` на процесс; `search()` не использует in-memory кэш Chroma (свежий инстанс из диска),
+  чтобы переиндексация без рестарта не давала `Collection does not exist`.
+- Эндпоинт `/api/chat` синхронный: FastAPI выполняет его в threadpool (encode/search не блокирует event loop).
+- **Step-expansion для установщика:** если question содержит `commands`/`команд` и `step N`/`шаг N`,
+  возвращаются ВСЕ split-файлы `quickstart/NN-<digit>*.md` (кроме `*checkcommand*`) в порядке
+  имён файлов — клиентский `k=4` недостаточен для шагов из 5–11 файлов. Отключается
+  `RAG_STEP_EXPANSION=false`.
 
 ---
 
@@ -123,26 +136,62 @@ GET /api/domains
 
 ```
 domains/{name}/
-├── documents/     # Загруженные файлы (.md, .pdf)
-├── chroma_db/     # Векторная БД ChromaDB
-├── logs/          # Логи индексации
-└── README.md      # Описание домена
+├── 00-plan.md           # План установщика: N шагов + checkCommand (≤600 chars, один chunk для k=1)
+├── quickstart.md        # Человекочитаемый индекс шагов (ссылки)
+├── quickstart/          # RAG-ориентированные файлы: каждый ≤600 chars, первая строка «Шаг N…»
+│   ├── 01-prepare.md … 08-catalog.md   # index-файлы шагов
+│   └── 01-1a-*.md, 04-1e-*.md, 06-1-geo.md, ...
+├── installation.md      # Reference (§1–§19): полные конфиги, troubleshooting
+├── documents/           # Загруженные файлы (.md, .txt, .pdf; любая вложенность)
+├── chroma_db/           # Векторная БД ChromaDB (ignored)
+├── logs/                # Логи индексации (ignored)
+└── README.md            # Описание домена (опционально)
 ```
+
+Трёхслойная структура (plan / quickstart / reference), RAG-контракт (≤600 символов,
+`Шаг N` в первой строке) и валидатор `scripts/check_domain_docs.py` описаны в
+[domains/README.md](../domains/README.md).
+
+---
+
+## Конфигурация (.env)
+
+| Переменная | По умолчанию | Назначение |
+|------------|--------------|------------|
+| `APP_NAME` | `SolAgent` | Заголовок FastAPI |
+| `DEBUG` | `false` | FastAPI debug (на проде держать `false`) |
+| `HOST` / `PORT` | `0.0.0.0` / `8000` | Информационно (фактические задаются в `uvicorn`) |
+| `RAG_MIN_SCORE` | `0.0` | Минимальный relevance score чанков (0 = без отсечения); для cosine score ∈ [-1, 1] |
+| `RAG_STEP_EXPANSION` | `true` | Для запросов `commands for step N` возвращать все split-файлы шага N (k игнорируется) |
+
+LLM-переменных в `.env` нет: сервер retrieval-only, LLM вызывается на клиенте.
 
 ---
 
 ## Индексация доменов
 
 ```bash
-# Один домен
+# Один домен (сервис должен быть доступен для post-index проверки)
 python scripts/index_domain.py --domain flexisip
 
 # Все домены
 python scripts/index_domain.py --all
 
-# Dry-run (только показать, без записи)
+# API на другом порту/хосте (prod: 127.0.0.1:8002)
+python scripts/index_domain.py --domain flexisip --api-url http://127.0.0.1:8002
+
+# Офлайн-индексация без health check и пост-проверки
+python scripts/index_domain.py --domain flexisip --skip-verify
+
+# Dry-run (только показать, без записи; модель эмбеддингов не загружается)
 python scripts/index_domain.py --domain flexisip --dry-run
 ```
+
+- URL API по умолчанию: env `SOLAGENT_API_URL` или `http://127.0.0.1:8000`.
+- Переиндексация атомарная: сборка в `chroma_db.tmp/` → swap → удаление старого `chroma_db/`
+  (при ошибке старый индекс остаётся).
+- Если сервис недоступен (и не передан `--skip-verify`) — домен помечается FAILED, exit code 1.
+- Перед индексацией полезно прогнать `python scripts/check_domain_docs.py` (валидатор docs/RAG-контракта).
 
 ---
 
@@ -179,15 +228,20 @@ python scripts/index_domain.py --domain flexisip --dry-run
 cd sol-agent-server
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+cp .env.example .env
+./start-dev.sh
+# или вручную: uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-> **Важно:** `--reload` — для ручной разработки. В systemd/dev-сервисе запуск **без** `--reload`, чтобы не было частых рестартов и 500 ChromaDB (см. [DEV_TROUBLESHOOTING.md](DEV_TROUBLESHOOTING.md)).
+> **Важно:** не используйте `--reload`: рестарты сбрасывают прогретую модель эмбеддингов
+> (bge-m3 ~2+ GB) и рвут запросы. `start-dev.sh` запускает uvicorn без `--reload`.
 
 ### Сервер (продакшен на сервере)
 ```bash
-cd PLACEHOLDER_DEPLOY_PATH/Projects/sol-agent-server
-.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8002
+cd /path/to/sol-agent-server
+./start-prod.sh
+# или вручную: .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8002
 ```
+Nginx проксирует `api.solplatform.pro:443 → 127.0.0.1:8002`.
 
 ### Клиент
 ```bash
@@ -219,46 +273,44 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ## Известные проблемы и решения
 
+> Историческая диагностика (2026-12-13) — в [DEV_TROUBLESHOOTING.md](DEV_TROUBLESHOOTING.md).
+
 ### Периодические 500 ChromaDB (collection_name mismatch)
 
-**Статус:** Решено (см. [DEV_TROUBLESHOOTING.md](DEV_TROUBLESHOOTING.md))
+**Статус:** Решено.
 
-**Проблема:** `Chroma.from_documents()` создавал коллекцию с именем по умолчанию `"default"`, а `load_domain_existing()` искал `"langchain"`. После каждого перезапуска процесса первый запрос шёл через `load_domain_existing()` → коллекция не найдена → **500**.
+**Проблема (исторически):** `Chroma.from_documents()` создавал коллекцию с именем по умолчанию `"default"`, а поиск искал `"langchain"` → после рестарта первый запрос давал 500.
 
-**Решение:**
-- В `app/rag/engine.py` добавлен `collection_name="langchain"` во всех 3 местах: `load_domain()`, `reindex_domain()`, `load_domain_existing()` (уже был)
-- **`search()` больше не использует `_db_cache`** — каждый запрос создаёт свежий `Chroma(...)` прямо из диска. Это предотвращает stale collection reference после переиндексации (новый UUID на диске, старый UUID в кэше → 500)
-- Переиндексация: `python scripts/index_domain.py --domain flexisip`
-- После рестарта — **200 OK** на первый запрос
-
-**Причина периодичности:** кэш `_db_cache` in-memory — работает пока процесс жив. При каждом рестарте (systemd restart) кэш сбрасывается. При запуске с `--reload` (start-dev.sh) — частые рестарты → частые 500.
+**Решение (актуальное состояние кода):**
+- `collection_name="langchain"` используется единообразно при создании/открытии коллекции (`app/rag/engine.py`).
+- `search()` всегда открывает свежий `Chroma(...)` из диска — in-memory кэш Chroma упразднён,
+  поэтому переиндексация без рестарта не даёт `Collection does not exist`.
+- Переиндексация: `python scripts/index_domain.py --domain flexisip [--api-url URL | --skip-verify]`.
+- `--reload` из `start-dev.sh` убран: рестарты лишние (сбрасывают прогретую модель и рвут запросы).
 
 ### Stale collection после переиндексации (без перезапуска)
 
-**Статус:** Решено (фикс в `search()`, строки 148-174 engine.py)
-
-**Проблема:** После `reindex_domain()` на диске создаётся новая коллекция ChromaDB с новым UUID. Uvicorn-процесс держит в `_db_cache` старую ссылку на Chroma с мёртвым UUID. Следующий запрос к `/api/chat` → **500 "Collection does not exist"**.
-
-**Решение:** `search()` в `app/rag/engine.py` больше не доверяет `_db_cache`. При `db_path.exists()` — создаётся новый `Chroma(...)` из диска перед каждым поиском. Кэш `_db_cache` используется только для `load_domain()` (первичное создание), но не для `search()`.
+**Статус:** Решено. `search()` не использует кэш Chroma: при каждом поиске создаётся свежий инстанс из `chroma_db/`.
+Переиндексация атомарная (`chroma_db.tmp/` → swap), так что поиск либо видит старый индекс, либо уже новый.
 
 **Тест без перезапуска Uvicorn:**
 ```bash
-# Переиндексировать
 python scripts/index_domain.py --domain flexisip
-# Проверить (без рестарта uvicorn)
 curl -s -X POST http://127.0.0.1:8000/api/chat \
+  -H 'Content-Type: application/json' \
   -d '{"domain":"flexisip","question":"test","k":1}'
-→ 200 OK (не 500)
+# → 200 OK (не 500)
 ```
 
 ### Полная проверка при переиндексации
 
-**Статус:** Решено (фикс в `scripts/index_domain.py`)
+**Статус:** Решено (доработано).
 
-Скрипт `index_domain.py` теперь выполняет полную проверку:
+Скрипт `scripts/index_domain.py`:
+1. **Pre-index health check** — `GET <api-url>/api/health` (3 попытки, задержка 2с).
+2. **Индексация** — `reindex_domain()` (атомарно, сборка в `chroma_db.tmp/`).
+3. **Post-index verification** — `POST <api-url>/api/chat` (200 + непустые chunks).
 
-1. **Pre-index health check** — проверяет `/api/health` (3 попытки, задержка 2с)
-2. **Реальная индексация** — `reindex_domain()`
-3. **Post-index verification** — тестовый запрос к `/api/chat` с проверкой 200 + непустые chunks
-
-Если post-index проверка падает — домен помечается как FAILED, скрипт возвращает exit code 1.
+`--api-url` (или env `SOLAGENT_API_URL`) задаёт адрес API (prod: `http://127.0.0.1:8002`).
+Если сервис недоступен — домен помечается FAILED, exit code 1; для офлайн-индексации
+используйте `--skip-verify`.

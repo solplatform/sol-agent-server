@@ -1,29 +1,92 @@
-import os
-import pathlib
+import re
 import shutil
 from pathlib import Path
 from typing import Optional
 
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.embeddings import SentenceTransformerEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
 from app.config import get_settings
 from app.core.logging import setup_logger
 
 logger = setup_logger("solagent.rag")
 
+COLLECTION_NAME = "langchain"
+EMBEDDING_MODEL = "BAAI/bge-m3"
+CHUNK_SIZE = 600
+CHUNK_OVERLAP = 150
+# cosine: bge-m3 обучена под cosine similarity, эмбеддинги нормализуются ниже
+COLLECTION_METADATA = {"hnsw:space": "cosine"}
+# "commands for step 12: ..." / "шаг 3 ..."
+STEP_QUERY_RE = re.compile(r"(?:step|шаг)\s*(\d+)", re.IGNORECASE)
+
+_embeddings: Optional[SentenceTransformerEmbeddings] = None
+
+
+def get_embeddings() -> SentenceTransformerEmbeddings:
+    """Singleton эмбеддингов: одна копия модели bge-m3 на процесс (все домены)."""
+    global _embeddings
+    if _embeddings is None:
+        logger.info(f"Loading embedding model {EMBEDDING_MODEL}...")
+        _embeddings = SentenceTransformerEmbeddings(
+            model_name=EMBEDDING_MODEL,
+            encode_kwargs={"normalize_embeddings": True},
+        )
+    return _embeddings
+
+
+def _parse_pdf(pdf_path: Path) -> Optional[str]:
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(str(pdf_path))
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+        return text
+    except Exception as e:
+        logger.warning(f"PDF parse error ({pdf_path.name}): {e}")
+        return None
+
+
+def collect_documents(domain_path: Path) -> list[Document]:
+    """Собрать .md/.txt/.pdf рекурсивно (без дублей и служебных папок).
+
+    Пропускает каталоги/файлы, начинающиеся с `_` или `.`, а также
+    `chroma_db` и `logs`.
+    """
+    documents: list[Document] = []
+    skip_dirs = {"chroma_db", "logs"}
+    for pattern in ("*.md", "*.txt", "*.pdf"):
+        for file_path in sorted(domain_path.rglob(pattern)):
+            rel = file_path.relative_to(domain_path)
+            parts = rel.parts[:-1]
+            if any(p.startswith("_") or p.startswith(".") or p in skip_dirs for p in parts):
+                continue
+            if pattern == "*.pdf":
+                text = _parse_pdf(file_path)
+                if text is None:
+                    continue
+            else:
+                text = file_path.read_text(encoding="utf-8", errors="replace")
+            documents.append(Document(
+                page_content=text,
+                metadata={"source": str(rel)},
+            ))
+    return documents
+
 
 class RAGEngine:
     def __init__(self):
-        self.embeddings = SentenceTransformerEmbeddings(
-            model_name='BAAI/bge-m3'
-        )
+        # Модель эмбеддингов НЕ загружается здесь — лениво через get_embeddings(),
+        # чтобы dry-run и неиспользуемые домены не тратили память и время.
         self.splitter = RecursiveCharacterTextSplitter(
-            chunk_size=600,
-            chunk_overlap=150
+            chunk_size=CHUNK_SIZE,
+            chunk_overlap=CHUNK_OVERLAP,
         )
-        self._db_cache: dict[str, Chroma] = {}
+
+    @property
+    def embeddings(self) -> SentenceTransformerEmbeddings:
+        return get_embeddings()
 
     def _get_domain_path(self, domain_name: str) -> Path:
         domains_root = Path(__file__).resolve().parent.parent.parent / 'domains'
@@ -32,145 +95,144 @@ class RAGEngine:
             raise FileNotFoundError(f'Domain folder not found: {domain_name}')
         return domain_path
 
-    def _parse_pdf(self, pdf_path: Path) -> str:
-        try:
-            from pypdf import PdfReader
-            reader = PdfReader(str(pdf_path))
-            text = ''
-            for page in reader.pages:
-                page_text = page.extract_text()
-                if page_text:
-                    text += page_text + chr(10)
-            return text
-        except Exception as e:
-            return f'[PDF parse error: {e}]'
-
     def _collect_documents(self, domain_path: Path) -> list[Document]:
-        """Collect all .md and .pdf files in the domain recursively (no duplicates).
+        return collect_documents(domain_path)
 
-        domain_path.rglob recursively walks the domain root and all subfolders
-        (including documents/), so a separate walk of docs_dir is not needed.
-        """
-        documents = []
-        for md_file in sorted(domain_path.rglob('*.md')):
-            text = md_file.read_text(encoding='utf-8')
-            rel_path = str(md_file.relative_to(domain_path))
-            documents.append(Document(
-                page_content=text,
-                metadata={'source': rel_path}
-            ))
-        for pdf_file in sorted(domain_path.rglob('*.pdf')):
-            text = self._parse_pdf(pdf_file)
-            rel_path = str(pdf_file.relative_to(domain_path))
-            documents.append(Document(
-                page_content=text,
-                metadata={'source': rel_path}
-            ))
-        return documents
-
-    def load_domain(self, domain_name: str) -> Chroma:
-        if domain_name in self._db_cache:
-            return self._db_cache[domain_name]
+    def _build_collection(self, domain_name: str, db_path: Path) -> dict:
         domain_path = self._get_domain_path(domain_name)
-        db_path = domain_path / 'chroma_db'
         documents = self._collect_documents(domain_path)
         if not documents:
             raise FileNotFoundError(f'No files in domain: {domain_name}')
         split_docs = self.splitter.split_documents(documents)
-        db = Chroma.from_documents(
+        Chroma.from_documents(
             documents=split_docs,
             embedding=self.embeddings,
             persist_directory=str(db_path),
-            collection_name="langchain"
+            collection_name=COLLECTION_NAME,
+            collection_metadata=COLLECTION_METADATA,
         )
-        self._db_cache[domain_name] = db
-        return db
+        return {"files": len(documents), "chunks": len(split_docs)}
 
-    def load_domain_existing(self, domain_name: str) -> Chroma:
-        if domain_name in self._db_cache:
-            return self._db_cache[domain_name]
+    def reindex_domain(self, domain_name: str) -> dict:
+        """Атомарная переиндексация: сборка в chroma_db.tmp -> swap.
+
+        При любой ошибке старый индекс (`chroma_db/`) остаётся нетронутым.
+        """
+        domain_path = self._get_domain_path(domain_name)
+        db_path = domain_path / 'chroma_db'
+        tmp_path = domain_path / 'chroma_db.tmp'
+        old_path = domain_path / 'chroma_db.old'
+
+        for p in (tmp_path, old_path):
+            if p.exists():
+                shutil.rmtree(p, ignore_errors=True)
+
+        logger.info(f"Reindexing domain '{domain_name}'...")
+        try:
+            stats = self._build_collection(domain_name, tmp_path)
+        except Exception:
+            shutil.rmtree(tmp_path, ignore_errors=True)
+            raise
+
+        moved_old = False
+        try:
+            if db_path.exists():
+                db_path.rename(old_path)
+                moved_old = True
+            tmp_path.rename(db_path)
+        except Exception:
+            if moved_old and old_path.exists() and not db_path.exists():
+                old_path.rename(db_path)
+            shutil.rmtree(tmp_path, ignore_errors=True)
+            raise
+        finally:
+            shutil.rmtree(old_path, ignore_errors=True)
+
+        logger.info(
+            f"Reindexed domain '{domain_name}': "
+            f"{stats['files']} files -> {stats['chunks']} chunks"
+        )
+        return {"domain": domain_name, "chunks": stats["chunks"], "files": stats["files"]}
+
+    def _open_collection(self, db_path: Path) -> Chroma:
+        # Свежий экземпляр из диска на каждый поиск: после reindex меняется UUID
+        # коллекции, и закэшированный Chroma указывал бы на несуществующую коллекцию.
+        return Chroma(
+            persist_directory=str(db_path),
+            embedding_function=self.embeddings,
+            collection_name=COLLECTION_NAME,
+            collection_metadata=COLLECTION_METADATA,
+        )
+
+    def _step_sources(self, domain_path: Path, step: int) -> list[str]:
+        """Split-файлы шага N: `quickstart/NN-<digit>*.md` (без index/checkcommand)."""
+        qs_dir = domain_path / 'quickstart'
+        if not qs_dir.exists():
+            return []
+        sources: list[str] = []
+        for p in sorted(qs_dir.glob(f"{step:02d}-*.md")):
+            name = p.name
+            if not re.match(rf"^{step:02d}-\d", name):
+                continue  # index-файл (01-prepare.md и т.п.)
+            if "checkcommand" in name:
+                continue
+            sources.append(f"quickstart/{name}")
+        return sources
+
+    def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:
+        """Поиск по базе знаний домена.
+
+        Возвращает chunks с relevance score. Для новых коллекций используется
+        cosine + нормализованные эмбеддинги (score в [-1, 1]).
+
+        Спецслучай установщика: запрос `commands for step N` (или `шаг N`)
+        возвращает ВСЕ split-файлы шага N в порядке имён (k=4 недостаточно,
+        если шаг разбит на 5-11 файлов). Отключается RAG_STEP_EXPANSION=false.
+        """
         domain_path = self._get_domain_path(domain_name)
         db_path = domain_path / 'chroma_db'
         if not db_path.exists():
-            raise FileNotFoundError(f'DB not found for domain: {domain_name}')
-        db = Chroma(
-            persist_directory=str(db_path),
-            embedding_function=self.embeddings,
-            collection_name="langchain"
-        )
-        self._db_cache[domain_name] = db
-        return db
+            # Домен ещё не индексировался — собрать индекс при первом запросе
+            self.reindex_domain(domain_name)
 
-    def reindex_domain(self, domain_name: str) -> dict:
-        domain_path = self._get_domain_path(domain_name)
-        db_path = domain_path / 'chroma_db'
-        if db_path.exists():
-            shutil.rmtree(str(db_path))
-        if domain_name in self._db_cache:
-            del self._db_cache[domain_name]
-        try:
-            documents = self._collect_documents(domain_path)
-            if not documents:
-                raise FileNotFoundError(f'No files in domain: {domain_name}')
-            files_count = len(documents)
-            split_docs = self.splitter.split_documents(documents)
-            chunks_count = len(split_docs)
-            db = Chroma.from_documents(
-                documents=split_docs,
-                embedding=self.embeddings,
-                persist_directory=str(db_path),
-                collection_name="langchain"
+        db = self._open_collection(db_path)
+        total = db._collection.count()
+        if total == 0:
+            return []
+
+        step_sources: list[str] = []
+        settings = get_settings()
+        if settings.RAG_STEP_EXPANSION:
+            match = STEP_QUERY_RE.search(question)
+            q_lower = question.lower()
+            if match and ("command" in q_lower or "команд" in q_lower):
+                step_sources = self._step_sources(domain_path, int(match.group(1)))
+
+        if step_sources:
+            results = db.similarity_search_with_relevance_scores(
+                query=question,
+                k=min(len(step_sources), total),
+                filter={"source": {"$in": step_sources}},
             )
-            self._db_cache[domain_name] = db
-            logger.info(f"Reindexed domain '{domain_name}': {files_count} files -> {chunks_count} chunks")
-            return {"domain": domain_name, "chunks": chunks_count, "files": files_count}
-        except Exception as e:
-            logger.error(f"Failed to reindex domain '{domain_name}': {e}")
-            raise
-
-    def invalidate(self, domain_name: str) -> None:
-        """Remove domain from _db_cache. Does not touch disk."""
-        if domain_name in self._db_cache:
-            del self._db_cache[domain_name]
-
-    def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:
-        """
-        Search the knowledge base.
-        
-        Returns a list of chunks with relevance scores.
-        
-        NOTE: Always creates a fresh Chroma instance from disk.
-        This avoids stale collection references after reindexing.
-        The in-memory _db_cache holds references to old collection UUIDs
-        and must NOT be used for search queries.
-        """
-        domain_path = self._get_domain_path(domain_name)
-        db_path = domain_path / 'chroma_db'
-        
-        if db_path.exists():
-            # Fresh instance every time — never use _db_cache for search.
-            # After reindex the on-disk collection gets a new UUID;
-            # a cached Chroma instance would still point to the old UUID
-            # and raise "Collection does not exist" (HTTP 500).
-            db = Chroma(
-                persist_directory=str(db_path),
-                embedding_function=self.embeddings,
-                collection_name="langchain"
+            order = {src: i for i, src in enumerate(step_sources)}
+            results.sort(
+                key=lambda item: order.get(item[0].metadata.get("source", ""), 10**6)
             )
         else:
-            db = self.load_domain(domain_name)
-        
-        results = db.similarity_search_with_relevance_scores(
-            query=question,
-            k=k
-        )
-        
+            k = max(1, min(k, total))
+            results = db.similarity_search_with_relevance_scores(
+                query=question,
+                k=k,
+            )
+
+        min_score = float(settings.RAG_MIN_SCORE or 0.0)
         chunks = []
         for doc, score in results:
+            if min_score > 0 and score < min_score:
+                continue
             chunks.append({
                 'text': doc.page_content,
                 'source': doc.metadata.get('source', 'unknown'),
                 'score': round(score, 4),
             })
-        
         return chunks

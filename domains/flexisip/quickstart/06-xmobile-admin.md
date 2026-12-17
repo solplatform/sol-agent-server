@@ -10,3 +10,4 @@ Installation step 6 of 8 for Flexisip exchange node: xmobile-admin server. This 
 - [06-3: Systemd unit](06-3-systemd.md)
 - [06-4: Проверка](06-4-check.md)
 - [06-5: checkCommand (installer)](06-5-checkcommand.md)
+- [06-1a: Geo БД Sypex](06-1-geo.md)

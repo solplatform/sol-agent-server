@@ -1,13 +1,14 @@
 Шаг 5: Конфигурация
 
-В `/etc/turnserver.conf` (идея):
+`/etc/turnserver.conf`:
 
-```text
+```bash
+sudo tee /etc/turnserver.conf >/dev/null <<'EOF'
 listening-port=3478
 external-ip=<public-ip>
-# lab NAT: external-ip=<public-ip>/<private-ip>
 min-port=49152
 max-port=49252
 no-cli
-# lab: no-auth; prod — use-auth-secret
+EOF
 ```
+Для lab за NAT: `external-ip=<public-ip>/<private-ip>`. Для prod: `use-auth-secret` вместо `no-auth`.

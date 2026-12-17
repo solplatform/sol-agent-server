@@ -1,7 +1,13 @@
 # Dev-окружение (домашняя машина) — Диагностика 500 ChromaDB
 
+> **Исторический документ (снимок на 2026-12-13).** Актуальное состояние кода и
+> архитектуры — в [PROJECT.md](PROJECT.md). Часть фактов ниже уже изменилась:
+> `start-dev.sh` больше не содержит `--reload`; in-memory кэш Chroma (`_db_cache`)
+> упразднён (`search()` всегда открывает свежий `Chroma`); UUID коллекции меняется
+> при каждой переиндексации. Персональные данные заменены на плейсхолдеры.
+
 **Дата диагностики:** 2026-12-13
-**Машина:** serj-HP-Laptop-15s-fq2xxx (PLACEHOLDER_DEV_LAN_IP)
+**Машина:** `<dev-machine>` (`<dev-lan-ip>`)
 **Цель:** Зафиксировать факты для диагностики периодических 500 (ChromaDB collection not found)
 
 ---
@@ -14,16 +20,17 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 - Запущен через systemd user-сервис: `sol-agent.service`
 - **Без `--reload`** (текущий процесс)
-- Рабочая директория: `PLACEHOLDER_DEV_PATH/Projects/sol-agent-server` (подтверждено через `/proc/331383/cwd`)
-- Python: `PLACEHOLDER_DEV_PATH/Projects/sol-agent-server/.venv/bin/python3`
+- Рабочая директория: `/home/<user>/Projects/sol-agent-server` (подтверждено через `/proc/331383/cwd`)
+- Python: `/home/<user>/Projects/sol-agent-server/.venv/bin/python3`
 
-### start-dev.sh (скрипт для ручного запуска):
+### start-dev.sh (скрипт для ручного запуска, на момент диагностики):
 ```bash
 #!/bin/bash
 source .venv/bin/activate
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
-- **Содержит `--reload`** — при ручном запуске через скрипт uvicorn перезапускается при изменении файлов
+- **Содержал `--reload`** на момент диагностики; сейчас `--reload` убран из `start-dev.sh`
+  (рестарты сбрасывают прогретую модель эмбеддингов и рвут запросы)
 
 ### systemd service (факт из journalctl):
 - `restart counter is at 65` — сервис перезапускался 65 раз
@@ -39,7 +46,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 ## 2. Как создаётся ChromaDB
 
-### Файл: `app/rag/engine.py`
+### Файл: `app/rag/engine.py` (состояние на 2026-12-13; сейчас структура изменена — см. PROJECT.md)
 
 ### `load_domain()` — создание новой коллекции (строки 71-86):
 ```python
@@ -132,15 +139,15 @@ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/health
 {"status": "ok"}
 ```
 
-### С сервера (PLACEHOLDER_DEV_LAN_IP:8000):
+### С сервера (`<dev-lan-ip>:8000`):
 - Не проверялось (нет SSH на домашнюю машину из терминала)
-- nginx на сервере проксирует на PLACEHOLDER_DEV_LAN_IP:8000
+- nginx на сервере проксирует на `<dev-lan-ip>:8000`
 
 ---
 
 ## 5. ChromaDB на диске
 
-### Путь: `PLACEHOLDER_DEV_PATH/Projects/sol-agent-server/domains/flexisip/chroma_db/`
+### Путь: `/home/<user>/Projects/sol-agent-server/domains/flexisip/chroma_db/`
 ```
 41876201-3c11-4bd7-aad2-8e54771fcd91/   ← коллекция на диске (UUID, ДО переиндексации)
 chroma.sqlite3                            ← метаданные
@@ -158,7 +165,7 @@ link_lists.bin   (0 bytes)
 - На диске (до переиндексации): `41876201-3c11-4bd7-aad2-8e54771fcd91` (создано `Chroma.from_documents()` с `collection_name="default"`)
 - В ошибке: `d404d5de-21bf-400c-8427-9df47d3df974`
 - **Разные UUID** — коллекция с UUID `d404d5de...` не существует
-- **После переиндексации** UUID на диске: `a34559e3-79a2-47dd-ae10-af0e11747206` (коллекция `langchain`)
+- **После переиндексации** UUID на диске: `a34559e3-79a2-47dd-ae10-af0e11747206` (коллекция `langchain`; UUID меняется при каждой переиндексации — это историческое значение)
 
 ---
 
@@ -167,7 +174,7 @@ link_lists.bin   (0 bytes)
 ```
 Файл.система          Размер  Использовано  Дост  Использовано%  Cмонтировано в
 /dev/nvme0n1p6        257G    116G          128G  48%            /
-PLACEHOLDER_DEV_PATH/.Private   257G    116G          128G  48%            /home/serj
+/home/<user>/.Private   257G    116G          128G  48%            /home/<user>
 ```
 - Диск не заполнен (48%)
 
@@ -175,8 +182,8 @@ PLACEHOLDER_DEV_PATH/.Private   257G    116G          128G  48%            /home
 
 ## 7. Сеть
 
-- nginx на сервере → PLACEHOLDER_DEV_LAN_IP:8000
-- Фронтенд обращается с PLACEHOLDER_DEV_LAN_IP (видно в логах uvicorn)
+- nginx на сервере → `<dev-lan-ip>:8000`
+- Фронтенд обращается с `<client-ip>` (видно в логах uvicorn)
 - Порт 8000 слушается на `0.0.0.0`
 
 ---
@@ -201,7 +208,7 @@ PLACEHOLDER_DEV_PATH/.Private   257G    116G          128G  48%            /home
 ### Влияние `--reload`:
 - При запуске через `start-dev.sh` с `--reload` — uvicorn перезапускается при любом изменении файлов в проекте
 - Это приводит к частым рестартам и, соответственно, к частым 500 после каждого рестарта
-- Текущий процесс запущен **без** `--reload` (через systemd), но `start-dev.sh` содержит `--reload`
+- Текущий процесс запущен **без** `--reload` (через systemd); на момент диагностики `start-dev.sh` содержал `--reload` (сейчас убран)
 
 ### Факторы, НЕ являющиеся причиной:
 - ~~OOM~~ — не обнаружен
@@ -245,5 +252,5 @@ curl -X POST http://127.0.0.1:8000/api/chat -d '{"domain":"flexisip","question":
 **Результат: 500 устранены. Первый запрос после рестарта возвращает 200.**
 
 ### Примечание:
-- `start-dev.sh` содержит `--reload` — при ручном запуске через скрипт uvicorn перезапускается при изменении файлов. Для продакшена использовать systemd без `--reload`.
-- `reindex_domain()` удаляет старую `chroma_db/` и создаёт заново — теперь с правильным `collection_name="langchain"`.
+- На момент диагностики `start-dev.sh` содержал `--reload`; сейчас `--reload` убран — рестарты сбрасывают прогретую модель эмбеддингов и рвут запросы. Для продакшена использовать systemd без `--reload`.
+- `reindex_domain()` сейчас делает атомарную переиндексацию: сборка в `chroma_db.tmp/` → swap → удаление старого `chroma_db/` (при ошибке старый индекс остаётся).

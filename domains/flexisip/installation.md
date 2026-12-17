@@ -722,6 +722,17 @@ redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 ---
 
+## 17. Что не входит в этот документ
+
+- Пошаговые имена скриптов/путей конкретного репозитория хоста (они меняются).  
+- Сборка offline-образов conference/Flexisip с машин без доступа к GitLab.  
+- Политика multi-node failover Redis (contacts локальны на инстансе; emergency REGISTER на backup — клиентская логика).  
+- Полный клиентский onboarding UI.
+
+Операционная семантика после установки — в `FLEXISIP_KB.md` и `ADMIN_*.md`.
+
+---
+
 ## 18. Анализ установки Flexisip — результаты проверки (2026-12-15)
 
 ### 18.1. Как установлен Flexisip на рабочих инсталляциях
@@ -802,14 +813,14 @@ docker pull etnperlong/flexisip:latest
 
 # Запуск (порт 5060 TCP, 5061 TLS):
 docker run -d \
-  --name flexisip \
+  --name xmobile-flexisip \
   --network host \
-  -v /path/to/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
-  -v /path/to/certs:/certs:ro \
+  -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+  -v /etc/flexisip/tls:/etc/flexisip/tls:ro \
   etnperlong/flexisip:latest
 
 # Проверка:
-docker logs flexisip
+docker logs xmobile-flexisip
 ss -tlnp | grep 506
 ```
 
@@ -825,8 +836,9 @@ docker build -f Dockerfile.flexisip-2.6.1-offline -t xmobile-flexisip:2.6.1-push
 docker save xmobile-flexisip:2.6.1-push | ssh root@<server> "docker load"
 
 # Запустить:
-docker run -d --name flexisip --network host \
-  -v /path/to/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+docker run -d --name xmobile-flexisip --network host \
+  -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+  -v /etc/flexisip/tls:/etc/flexisip/tls:ro \
   xmobile-flexisip:2.6.1-push
 ```
 
@@ -898,14 +910,32 @@ certbot certificates
 
 Let's Encrypt сертификаты действительны 90 дней, Certbot обновляет за 30 дней до истечения.
 
+После обновления сертификата его нужно скопировать в каталог, монтируемый в контейнер,
+и перезапустить Flexisip. Проще всего — deploy-hook Certbot:
+
+```bash
+sudo tee /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh >/dev/null <<'EOF'
+#!/bin/bash
+set -e
+DOMAIN="<domain>"
+mkdir -p /etc/flexisip/tls
+cp -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" /etc/flexisip/tls/
+cp -f "/etc/letsencrypt/live/$DOMAIN/privkey.pem" /etc/flexisip/tls/
+chmod 600 /etc/flexisip/tls/privkey.pem
+docker restart xmobile-flexisip 2>/dev/null || true
+EOF
+sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh
+```
+
 ### 19.5. Конфигурация Flexisip
 
-Подставьте пути к сертификатам в `flexisip.conf`:
+Контейнер монтирует `/etc/flexisip/tls:/etc/flexisip/tls:ro` (см. `quickstart/04-2-run.md`),
+поэтому в `flexisip.conf` указывайте пути **внутри контейнера** — на скопированные сертификаты:
 
 ```ini
 [global]
-tls-certificates-file=/etc/letsencrypt/live/<domain>/fullchain.pem
-tls-certificates-private-key=/etc/letsencrypt/live/<domain>/privkey.pem
+tls-certificates-file=/etc/flexisip/tls/fullchain.pem
+tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
 tls-required=true
 ```
 
@@ -924,12 +954,13 @@ bind=0.0.0.0
 transport=tls
 ```
 
-Или через CLI при запуске:
+Запуск контейнера — тот же, что в `quickstart/04-2-run.md` (с томом `/etc/flexisip/tls`):
+
 ```bash
-docker run -d --name flexisip --network host \
+docker run -d --name xmobile-flexisip --restart unless-stopped --network host \
   -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
-  etnperlong/flexisip:latest \
-  --transports=sips:<domain>
+  -v /etc/flexisip/tls:/etc/flexisip/tls:ro \
+  etnperlong/flexisip:latest
 ```
 
 ### 19.7. Firewall
@@ -959,14 +990,3 @@ echo | openssl s_client -connect <domain>:5061 -servername <domain> 2>/dev/null 
 # Flexisip слушает 5061
 ss -tlnp | grep 5061
 ```
-
----
-
-## 17. Что не входит в этот документ
-
-- Пошаговые имена скриптов/путей конкретного репозитория хоста (они меняются).  
-- Сборка offline-образов conference/Flexisip с машин без доступа к GitLab.  
-- Политика multi-node failover Redis (contacts локальны на инстансе; emergency REGISTER на backup — клиентская логика).  
-- Полный клиентский onboarding UI.
-
-Операционная семантика после установки — в `FLEXISIP_KB.md` и `ADMIN_*.md`.

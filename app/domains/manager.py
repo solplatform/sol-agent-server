@@ -1,4 +1,3 @@
-import pathlib
 from pathlib import Path
 
 
@@ -12,8 +11,11 @@ def get_available_domains() -> list[str]:
         return []
     domains = []
     for item in root.iterdir():
-        if item.is_dir() and not item.name.startswith('.'):
-            domains.append(item.name)
+        if not item.is_dir():
+            continue
+        if item.name.startswith('.') or item.name.startswith('_'):
+            continue
+        domains.append(item.name)
     return sorted(domains)
 
 
