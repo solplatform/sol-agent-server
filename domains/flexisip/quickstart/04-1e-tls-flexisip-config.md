@@ -6,6 +6,11 @@
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
 
 [global]
+log-level=message
+syslog-level=error
+unique-id=27f7c5a1e9b84d20
+keepalive-interval=20
+idle-timeout=7200
 transports=sip:* sips:*
 tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
