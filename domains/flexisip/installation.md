@@ -17,7 +17,7 @@
 | Flexisip proxy | REGISTER, INVITE, MESSAGE, federation hooks |
 | Redis | Registrar bindings (+ push metadata) |
 | MySQL/MariaDB `xmobile_sip` | Аккаунты, HA1, дерево админов |
-| xmobile-admin `:8092` | CRUD абонентов, квоты, **Sypex Geo** (IP→город для рекламы), proxy firebase-key |
+| xmobile-admin `:8092` | CRUD абонентов, квоты, **Sypex Geo** (IP→город для рекламы) |
 | Coturn | STUN/TURN UDP 3478 + relay |
 | MediaRelay (в Flexisip) | SDP masquerading / RTP relay |
 | Push module | FCM HTTP v1 |
@@ -76,7 +76,6 @@
 
 - Root/пароли MySQL; пользователь `flexisip` (SELECT only) и app-user Admin.
 - Firebase project: `google-services.json` в клиенте; service account JSON для сервера.
-- Access hash / URL каталога — **один** register-env на узел (Flexisip agent + Admin), не дублировать hash в admin-env.
 - TLS: leaf с **DNS SAN = domain** (каталожный CA для псевдо-доменов или LE для «настоящих» — по политике узла). IP в сертификат **не** писать.
 
 ---
@@ -254,7 +253,6 @@ sudo systemctl restart xmobile-admin
 **Runtime**
 
 - Слушает `:8092`, user `xmobile`, env-файл с `MYSQL_DSN`, путями TLS и geo.
-- Подключить **тот же** register-env каталога (EnvironmentFile), без копии access hash в admin-env.
 - TLS: leaf SAN=domain; права чтения cert/key у `xmobile` (лучше те же файлы, что у Flexisip).
 - Systemd unit: `ExecStart=/opt/xmobile/admin/xmobile-admin`, `Restart=on-failure`.
 
@@ -381,15 +379,12 @@ Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service a
 JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `private_key`, `client_email`, …).  
 **Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts` (Firebase Console → Project settings).
 
-Ключ на узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается с Admin/каталога и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
+Ключ на узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается через Admin и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
 
 Источник JSON:
 
-- Admin: `GET /internal/firebase-key?domain=<identity-domain>`  
-  Заголовок: `X-Access-Hash: <hash из register-env узла>`  
-  → `200`, body = сырой JSON.
-
-Зависимости: Admin запущен; в каталоге для domain есть firebase-key; hash и Admin URL доступны скрипту fetch (register-env).
+- Admin: `GET /internal/firebase-key?domain=<identity-domain>` → `200`, body = сырой JSON.
+- Заголовки авторизации не нужны: на стороне `xmobile-dns` проверяется только существование домена.
 
 ### 9.2. Tmpfs: путь и смысл
 
@@ -406,10 +401,7 @@ JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `pr
 
 ```bash
 TARGET=/dev/shm/firebase-service-account.json
-curl -sf -m 10 \
-  -H "X-Access-Hash: ${HASH}" \
-  "${ADMIN_URL}/internal/firebase-key?domain=${DOMAIN}" \
-  -o "$TARGET"
+curl -sf -m 10 "http://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
 chmod 600 "$TARGET"
 # chown под user Flexisip при необходимости
 ```
@@ -431,12 +423,10 @@ chmod 600 "$TARGET"
 Description=Fetch FCM service account into tmpfs
 After=network-online.target xmobile-admin.service
 Wants=network-online.target
-After=xmobile-admin.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-EnvironmentFile=-/etc/xmobile-dns-register.env
 ExecStart=/usr/local/sbin/fetch-firebase-key.sh <identity-domain>
 # скрипт: curl → /dev/shm/firebase-service-account.json, exit ≠ 0 если файл пуст
 
@@ -522,7 +512,7 @@ docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|PNR|110 Push|FirebaseV1' |
 |---------|----------|
 | FirebaseV1 / auth errors | JSON пустой/битый; неверный project number; нет `google-auth`; права на файл |
 | Push sent, нет звонка | `fork-late=false` или короткий fork timeout |
-| После reboot push исчез | нет oneshot / `Requires`; Admin/каталог недоступны на boot; curl упал |
+| После reboot push исчез | нет oneshot / `Requires`; Admin недоступен или curl упал |
 | 404 на входящем после idle | `max-expires` слишком маленький |
 
 Ожидаемый cold start: INVITE → FCM ≈ 0.1 с → wake+REGISTER ≈ 10 с → 180.
@@ -724,7 +714,7 @@ redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 ## 16. Безопасность (краткий минимум)
 
-- Секреты БД, Firebase, DNS hash — mode 600, минимальные unix-права.  
+- Секреты БД и Firebase — mode 600, минимальные unix-права.  
 - Flexisip DB user — read-only.  
 - Firebase JSON не в git; только tmpfs + fetch на boot, не хранить постоянно на диске.  
 - Prod TURN с auth; `no-auth` только изолированный lab.  
