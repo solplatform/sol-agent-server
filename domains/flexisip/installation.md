@@ -118,7 +118,8 @@
 
 ### 5.3. Seed
 
-Первый root-admin и тестовые subscriber создаются SQL или через Admin после его запуска.  
+Первый root-admin (`login='admin'`, `role='admin'`, `owner_id=NULL`, `can_create_admins=1`, `can_grant_admin_create=1`) создаётся SQL на шаге 6 (`quickstart/06-3b-admin-user.md`); пароль спрашивается у пользователя, в `accounts.password` пишется HA1 = `MD5('admin:<domain>:<password>')`.
+Тестовые subscriber создаются через Admin API после его запуска.
 HA1 для MD5: `MD5(login:domain:password)` — отдельно на каждый identity-domain (если один логин на нескольких доменах — несколько строк).
 
 Lab-only строки с domain=IP/alias — не продуктовый путь; в проде domain = имя из каталога.
@@ -653,6 +654,12 @@ curl -sk --http1.1 --digest -u <login>:<password> \
 ---
 
 ## 14. Клиент (минимум для приёмки)
+
+Клиент **XMobile** (Android; форк linphone-android, репозиторий `xrpchange/xmobile`, каталог `android/`):
+на этой машине `/media/serj/Windows Pro1/xampp/htdocs/Projects/xmobile/android` (`C:\xampp\htdocs\Projects\xmobile\android`),
+APK — `app/build/outputs/apk/solsip/debug/solsip-debug.apk` (release: `solsip-release.apk`), установка — `build-install-debug.cmd`.
+Другие ОС — отдельные реализации клиента, документация общая (`xmobile`).
+Вход в приложение: Domain = identity-домен (`<domain>`), логин `admin`, пароль `<admin-password>` (см. §8 / шаг 6).
 
 На аккаунте домена:
 
