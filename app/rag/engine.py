@@ -31,6 +31,17 @@ CHUNK_OVERLAP = 150
 COLLECTION_METADATA = {"hnsw:space": "cosine"}
 # "commands for step 12: ..." / "шаг 3 ..."
 STEP_QUERY_RE = re.compile(r"(?:step|шаг)\s*(\d+)", re.IGNORECASE)
+# Детерминированные спец-запросы установщика/клиента: фиксированные файлы.
+PLAN_QUERY_RE = re.compile(
+    r"(?:installation\s+plan|план\s+установки|00-plan)", re.IGNORECASE
+)
+ABOUT_QUERY_RE = re.compile(
+    r"(?:\babout\b|overview|о\s+домене|о\s+продукте|purpose\s+links)",
+    re.IGNORECASE,
+)
+CLIENT_APP_QUERY_RE = re.compile(
+    r"(?:client\s+app|android\s+install|мобильн\w*\s+приложен)", re.IGNORECASE
+)
 
 _embeddings: Optional[SentenceTransformerEmbeddings] = None
 
@@ -207,6 +218,20 @@ class RAGEngine:
             sources.append(f"quickstart/{name}")
         return sources
 
+    def _fixed_sources(self, domain_path: Path, question: str) -> list[str]:
+        """Детерминированные источники для plan/about/client-справки."""
+        if PLAN_QUERY_RE.search(question):
+            if (domain_path / "00-plan.md").exists():
+                return ["00-plan.md"]
+        if ABOUT_QUERY_RE.search(question):
+            if (domain_path / "00-about.md").exists():
+                return ["00-about.md"]
+        if CLIENT_APP_QUERY_RE.search(question):
+            client = domain_path / "quickstart" / "08-6-client-app.md"
+            if client.exists():
+                return ["quickstart/08-6-client-app.md"]
+        return []
+
     def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:
         """Поиск по базе знаний домена.
 
@@ -229,12 +254,16 @@ class RAGEngine:
             return []
 
         step_sources: list[str] = []
+        fixed_sources: list[str] = []
         settings = get_settings()
         if settings.RAG_STEP_EXPANSION:
             match = STEP_QUERY_RE.search(question)
             q_lower = question.lower()
             if match and ("command" in q_lower or "команд" in q_lower):
                 step_sources = self._step_sources(domain_path, int(match.group(1)))
+
+        if not step_sources:
+            fixed_sources = self._fixed_sources(domain_path, question)
 
         if step_sources:
             results = db.similarity_search_with_relevance_scores(
@@ -246,6 +275,12 @@ class RAGEngine:
             results.sort(
                 key=lambda item: order.get(item[0].metadata.get("source", ""), 10**6)
             )
+        elif fixed_sources:
+            results = db.similarity_search_with_relevance_scores(
+                query=question,
+                k=min(len(fixed_sources), total),
+                filter={"source": {"$in": fixed_sources}},
+            )
         else:
             k = max(1, min(k, total))
             results = db.similarity_search_with_relevance_scores(
@@ -254,9 +289,10 @@ class RAGEngine:
             )
 
         min_score = float(settings.RAG_MIN_SCORE or 0.0)
+        bypass_min_score = bool(fixed_sources)
         chunks = []
         for doc, score in results:
-            if min_score > 0 and score < min_score:
+            if min_score > 0 and not bypass_min_score and score < min_score:
                 continue
             chunks.append({
                 'text': doc.page_content,
