@@ -18,8 +18,10 @@
 | 5 | Coturn (STUN/TURN) | [05-coturn.md](quickstart/05-coturn.md) |
 | 6 | xmobile-admin (сборка, systemd) | [06-xmobile-admin.md](quickstart/06-xmobile-admin.md) |
 | 6.1 | Geo БД Sypex (SxGeoCity.dat) | [06-1-geo.md](quickstart/06-1-geo.md) |
+| 6.2 | Root admin (логин admin) | [06-3b-admin-user.md](quickstart/06-3b-admin-user.md) |
 | 7 | Push (FCM) — JSON в tmpfs | [07-push.md](quickstart/07-push.md) |
 | 8 | Каталог и дымовая проверка портов | [08-catalog.md](quickstart/08-catalog.md) |
+| 8.1 | Клиент XMobile (Android) | [08-6-client-app.md](quickstart/08-6-client-app.md) |
 
 ## checkCommand (installer)
 

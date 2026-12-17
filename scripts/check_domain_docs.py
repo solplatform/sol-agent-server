@@ -68,11 +68,14 @@ def check_domain(domain_dir: Path) -> list[str]:
     qs_dir = domain_dir / "quickstart"
     plan = domain_dir / "00-plan.md"
 
+    # Все 00-*.md (план, about/welcome) должны помещаться в один chunk
+    for meta in sorted(domain_dir.glob("00-*.md")):
+        text = texts.get(meta) or meta.read_text(encoding="utf-8")
+        if len(text) > MAX_CHARS:
+            errors.append(f"{meta}: {len(text)} chars > {MAX_CHARS} (must fit one chunk)")
+
     if plan.exists():
         text = texts.get(plan) or plan.read_text(encoding="utf-8")
-        n = len(text)
-        if n > MAX_CHARS:
-            errors.append(f"{plan}: {n} chars > {MAX_CHARS} (plan must fit one chunk)")
         steps = [int(m.group(1)) for m in PLAN_STEP_RE.finditer(text)]
         if steps != list(range(1, len(steps) + 1)):
             errors.append(f"{plan}: steps must be sequential 1..N, got {steps}")

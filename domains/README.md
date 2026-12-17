@@ -109,7 +109,7 @@ Expected response:
 
 ## Real Example — Flexisip
 
-The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **69 markdown files**: 59 quickstart files (8 steps + split substeps) and 10 domain-level/reference/KB files.
+The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **72 markdown files**: 61 quickstart files (8 steps + split substeps) and 11 domain-level/reference/KB files.
 
 ### Three-Layer Structure
 
@@ -117,6 +117,7 @@ Flexisip docs use a **three-layer** architecture to avoid duplication while supp
 
 | Layer | File(s) | Purpose | RAG usage |
 |-------|---------|---------|-----------|
+| **About** | `00-about.md` | What it is / purpose / links (https://solplatform.github.io, Linphone/Flexisip) (≤600 chars) | Welcome query (`k=1`) at installer start |
 | **Plan** | `00-plan.md` | 8 top-level steps with checkCommand (no commands, ≤600 chars) | Plan query (`k=1`) → entire plan in one chunk |
 | **Quickstart** | `quickstart/0N-*.md` | Step-by-step commands (split into ≤600 char files) | Per-step query (`commands for step N: …`, `k=4`) |
 | **Reference** | `installation.md` | Detailed reference (full configs, troubleshooting, edge cases) | Deep queries return specific sections |
@@ -135,7 +136,10 @@ All `checkCommand` values in the Flexisip plan/quickstart (8 steps) are **univer
 
 ### RAG Optimization
 
+- `00-about.md` — справка «о проекте» (что настраиваем и ссылки: https://solplatform.github.io, Linphone/Flexisip); приложение показывает её в начале установки (`k=1`).
 - `00-plan.md` contains the full list of **8 steps** (step, title, checkCommand) in a single chunk (≤600 chars). With `k=1` the API returns the entire plan — the LLM extracts all 8 steps from it.
+- Плейсхолдеры (`<domain>`, `<public-ip>`, `<app-password>`, `<flexisip-password>`, `<admin-password>`, `<catalog>`, `<hash>`, `<project-number>`, `<private-ip>`) приложение спрашивает у пользователя и подставляет в команды (включая `checkCommand`).
+- Шаг 6 создаёт главного администратора `admin` (`06-3b-admin-user.md`, пароль спрашивается у пользователя); шаг 8 отдаёт пользователю клиент XMobile (`08-6-client-app.md`).
 - The installer fetches commands per step with a query like `commands for step N: <title>` (`k=4`). Files in `quickstart/` start with `Шаг N` (substeps: `Шаг 1.1`, `Шаг 4`, `Шаг 6.1`) so the LLM can match chunks to the plan step.
 - Quickstart index files (`01-prepare.md` … `08-catalog.md`) contain RAG keywords: `Installation step N of 8 ... Installation plan step by step.`
 - `scripts/check_domain_docs.py` validates the RAG contract: each quickstart file ≤600 chars and starts with `Шаг N`, `00-plan.md` ≤600 chars with sequential steps matching quickstart index files, no broken local links, no NUL bytes.
@@ -155,14 +159,15 @@ The `01-prepare.md` … `08-catalog.md` are **index files** with links to split 
 | 3 | `03-redis.md` | `03-1-run.md`, `03-2-check.md`, `03-3-checkcommand.md` | Redis как registrar |
 | 4 | `04-flexisip.md` | `04-1a-config-auth.md`, `04-1b-config-registrar.md`, `04-1c-config-router-media.md`, `04-1d-tls-certbot.md`, `04-1e-tls-flexisip-config.md`, `04-2-run.md`, `04-3a-check.md`, `04-3b-check-note.md`, `04-4-checkcommand.md` | Flexisip proxy + TLS (4.1/4.2) |
 | 5 | `05-coturn.md` | `05-1-install.md`, `05-2-config.md`, `05-3-run.md`, `05-4a-check.md`, `05-4b-check-note.md`, `05-5-checkcommand.md` | Coturn STUN/TURN |
-| 6 | `06-xmobile-admin.md` | `06-1-build.md`, `06-2-config.md`, `06-3-systemd.md`, `06-4-check.md`, `06-5-checkcommand.md`, `06-1-geo.md` | xmobile-admin + Geo БД (6.1) |
+| 6 | `06-xmobile-admin.md` | `06-1-build.md`, `06-2-config.md`, `06-3-systemd.md`, `06-3b-admin-user.md`, `06-4-check.md`, `06-5-checkcommand.md`, `06-1-geo.md` | xmobile-admin + Geo БД (6.1) + root admin `admin` (6.2) |
 | 7 | `07-push.md` | `07-1-getkey.md`, `07-2-config.md`, `07-3-check.md`, `07-4-checkcommand.md` | Push (FCM) |
-| 8 | `08-catalog.md` | `08-1-dns.md`, `08-2-ports.md`, `08-3-checklist.md`, `08-4-next.md`, `08-5-checkcommand.md` | Каталог и дымовая проверка портов |
+| 8 | `08-catalog.md` | `08-1-dns.md`, `08-2-ports.md`, `08-3-checklist.md`, `08-4-next.md`, `08-5-checkcommand.md`, `08-6-client-app.md` | Каталог, проверка портов, клиент XMobile (Android) |
 
 ### Flexisip Domain Tree
 
 ```
 domains/flexisip/
+├── 00-about.md                  # About/overview + links (welcome, ≤600 chars)
 ├── 00-plan.md                   # Plan: 8 steps + checkCommand (≤600 chars)
 ├── quickstart.md                # Human-readable index (links to all steps)
 ├── installation.md              # Reference (§1–§19)
@@ -213,6 +218,7 @@ domains/flexisip/
 │   ├── 06-1-geo.md              # Шаг 6.1: Geo БД Sypex
 │   ├── 06-2-config.md
 │   ├── 06-3-systemd.md
+│   ├── 06-3b-admin-user.md       # Шаг 6: root admin (login admin)
 │   ├── 06-4-check.md
 │   ├── 06-5-checkcommand.md
 │   ├── 07-push.md
@@ -225,7 +231,8 @@ domains/flexisip/
 │   ├── 08-2-ports.md
 │   ├── 08-3-checklist.md
 │   ├── 08-4-next.md
-│   └── 08-5-checkcommand.md
+│   ├── 08-5-checkcommand.md
+│   └── 08-6-client-app.md        # Шаг 8: клиент XMobile (Android)
 ├── documents/
 │   ├── xmobile-admin/
 │   │   ├── ADMIN_API.md
