@@ -5,8 +5,6 @@
 ```bash
 sudo mkdir -p /etc/flexisip
 sudo tee /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
-[SOCI]
-enabled=true
 [module::Authentication]
 db-implementation=soci
 soci-backend=mysql

@@ -945,25 +945,22 @@ sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh
 
 ```ini
 [global]
+transports=sip:* sips:*
 tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
-tls-required=true
 ```
 
 ### 19.6. Transports (SIPS на 5061)
 
-В `flexisip.conf` укажите transport для TLS:
+В Flexisip 2.6 транспорты задаются в `[global]` параметром `transports`:
 
 ```ini
-[module::Transports]
-enabled=true
-
-[module::Transports::5061]
-protocol=tls
-port=5061
-bind=0.0.0.0
-transport=tls
+[global]
+transports=sip:* sips:*
 ```
+
+`transports=sip:* sips:*` — UDP/TCP на стандартном порту 5060 и TLS на 5061.
+Отдельных секций `[module::Transports::...]` и параметра `tls-required` в 2.6 нет.
 
 Запуск контейнера — тот же, что в `quickstart/04-2-run.md` (с томом `/etc/flexisip/tls`):
 
