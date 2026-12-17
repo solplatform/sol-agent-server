@@ -377,7 +377,7 @@ Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service a
 ### 9.1. Service account JSON
 
 JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `private_key`, `client_email`, …).  
-**Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts` (Firebase Console → Project settings).
+**Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts`; установщик определяет его автоматически из service account JSON через Firebase Management API (`projects.get` → `projectNumber`), пользователю ничего вводить не нужно.
 
 Ключ на узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается через Admin и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
 
