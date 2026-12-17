@@ -1,15 +1,18 @@
 Шаг 6: Systemd unit
 
-- `ExecStart=/opt/xmobile/admin/xmobile-admin`
-- `EnvironmentFile=…`
-- User: `xmobile`
-- `Restart=on-failure`
-
 ```bash
+sudo tee /etc/systemd/system/xmobile-admin.service >/dev/null <<'EOF'
+[Unit]
+Description=xmobile-admin
+After=network-online.target mysql.service
+[Service]
+User=xmobile
+EnvironmentFile=/etc/xmobile/xmobile-admin.env
+ExecStart=/opt/xmobile/admin/xmobile-admin
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
 sudo systemctl enable --now xmobile-admin
 ```
-
-> **Примечание:** Если xmobile-admin уже собран и запущен — не пересобирайте; проверьте версию (`xmobile-admin --version` или `/health`):
-> ```bash
-> curl -s http://PLACEHOLDER_ADMIN_HOST/health | python3 -m json.tool
-> ```

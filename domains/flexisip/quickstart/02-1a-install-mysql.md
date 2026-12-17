@@ -1,8 +1,6 @@
-Шаг 2: Установка MySQL / MariaDB (вариант A — MySQL)
-
-> **Примечание:** Если MySQL/MariaDB уже установлен — не переустанавливайте. Проверьте `systemctl is-active mysql` (или `mariadb`).
+Шаг 2: Установка MySQL / MariaDB
 
 ```bash
-sudo apt install -y mysql-server
-sudo systemctl enable --now mysql
+sudo apt install -y mysql-server || sudo apt install -y mariadb-server
+sudo systemctl enable --now mysql 2>/dev/null || sudo systemctl enable --now mariadb 2>/dev/null
 ```
