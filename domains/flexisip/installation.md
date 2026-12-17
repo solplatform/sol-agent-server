@@ -649,11 +649,25 @@ curl -sk --http1.1 --digest -u <login>:<password> \
 
 ## 14. Клиент (минимум для приёмки)
 
-Клиент **XMobile** (Android; форк linphone-android, репозиторий `xrpchange/xmobile`, каталог `android/`):
-на этой машине `/media/serj/Windows Pro1/xampp/htdocs/Projects/xmobile/android` (`C:\xampp\htdocs\Projects\xmobile\android`),
-APK — `app/build/outputs/apk/solsip/debug/solsip-debug.apk` (release: `solsip-release.apk`), установка — `build-install-debug.cmd`.
-Другие ОС — отдельные реализации клиента, документация общая (`xmobile`).
+Клиент **SolSIP (XMobile)** — Android-клиент (форк linphone-android; исходники `xrpchange/xmobile`, каталог `android/`).
+Скачать приложение: https://solplatform.github.io/#apps
+Приглашение для пользователя (установщик выдаёт его через RAG, `quickstart/08-6-client-app.md`):
+
+```
+Установите: https://solplatform.github.io/#apps
+
+Данные для регистрации:
+Логин: admin
+Пароль: <admin-password>
+Домен: <domain>
+
+Остальные параметры оставьте по умолчанию.
+
+Пароль можно будет потом сменить: «Настройки аккаунта → Расширенные настройки → Сменить пароль».
+```
+
 Вход в приложение: Domain = identity-домен (`<domain>`), логин `admin`, пароль `<admin-password>` (см. §8 / шаг 6).
+Другие ОС — отдельные реализации клиента, документация общая (`xmobile`).
 
 На аккаунте домена:
 
@@ -679,6 +693,7 @@ dig +short <domain>
 
 # MySQL + Admin
 curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
+systemctl is-active xmobile-admin
 
 # Registrar
 redis-cli ttl "fs:<user>@<domain>"          # порядок года
@@ -689,7 +704,15 @@ redis-cli HLEN "fs:conference-focus@<domain>"  # 1
 
 # Flexisip logs
 # SOCI success on REGISTER; Push PNR; нет fallback-route / domain whitelist
+docker logs --tail 100 xmobile-flexisip 2>&1 | grep -E 'REGISTER|ERROR|WARN'
+journalctl -u xmobile-admin -n 50 --no-pager
+tail -20 ~/.solagent/actions.log 2>/dev/null
 ```
+
+Проверка сервера установщиком: каждый шаг проверяется по `checkCommand`, после
+выполнения команд цель шага перепроверяется; при сбое LLM получает вывод команд,
+`FailureDiagnostics` (кто/где, инструменты, журналы systemd/docker) и документацию
+домена. Ручной чек-лист и логи — `quickstart/08-7-server-check.md`.
 
 ### Грабли, которые ломают «чистую» установку
 
