@@ -1,7 +1,10 @@
 Шаг 7: Настройка Flexisip
 
 ```bash
-PROJECT_NUMBER=$(python3 /tmp/fb-project-number.py)
+set -euo pipefail
+PROJECT_NUMBER=$(sudo python3 /tmp/fb-project-number.py)
+test -n "$PROJECT_NUMBER"
+sudo sed -i '/^\[module::PushNotification\]/,/^$/d' /etc/flexisip/flexisip.conf || true
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<EOF
 
 [module::PushNotification]
