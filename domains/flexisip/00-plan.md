@@ -8,4 +8,4 @@ Installation plan step by step. List of steps with checkCommand.
 5. Coturn | `pgrep -x turnserver`
 6. xmobile-admin + Geo БД | `curl -sf http://PLACEHOLDER_ADMIN_HOST/health && test -f /opt/xmobile/admin/.admin_created`
 7. Push (FCM) | `test -s /dev/shm/firebase-service-account.json`
-8. Каталог и порты | `curl -sf https://<catalog>/v1/resolve?domain=<domain>`
+8. Проверка портов | `ss -tlnp | grep -qE ':(5060|5061|8092)'`

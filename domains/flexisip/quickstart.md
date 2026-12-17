@@ -20,7 +20,7 @@
 | 6.1 | Geo БД Sypex (SxGeoCity.dat) | [06-1-geo.md](quickstart/06-1-geo.md) |
 | 6.2 | Root admin (логин admin) | [06-3b-admin-user.md](quickstart/06-3b-admin-user.md) |
 | 7 | Push (FCM) — JSON в tmpfs | [07-push.md](quickstart/07-push.md) |
-| 8 | Каталог и дымовая проверка портов | [08-catalog.md](quickstart/08-catalog.md) |
+| 8 | Проверка портов и клиент | [08-verify.md](quickstart/08-verify.md) |
 | 8.1 | Клиент XMobile (Android) | [08-6-client-app.md](quickstart/08-6-client-app.md) |
 
 ## checkCommand (installer)
@@ -52,4 +52,4 @@ test -s /dev/shm/firebase-service-account.json && echo firebase_ok
 ss -tlnp | grep -E '5060|5061|8092'
 ```
 
-REGISTER с клиента (Domain = имя каталога, Proxy пусто) → same-domain звонок → swipe+push.
+REGISTER с клиента (Domain = `<domain>`, Proxy пусто) → same-domain звонок → swipe+push.

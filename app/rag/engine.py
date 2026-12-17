@@ -11,7 +11,17 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from app.config import get_settings
 from app.core.logging import setup_logger
 
+try:
+    # ChromaDB кэширует persistent-систему в процессе по пути БД
+    from chromadb.api.shared_system_client import SharedSystemClient
+except Exception:  # pragma: no cover
+    SharedSystemClient = None  # type: ignore
+
 logger = setup_logger("solagent.rag")
+
+# stamp файла chroma.sqlite3 (mtime_ns, size, inode) по пути БД:
+# при переиндексации без рестарта файл подменяется → сбрасываем кэш Chroma
+_db_stamps: dict[str, tuple] = {}
 
 COLLECTION_NAME = "langchain"
 EMBEDDING_MODEL = "BAAI/bge-m3"
@@ -155,8 +165,26 @@ class RAGEngine:
         return {"domain": domain_name, "chunks": stats["chunks"], "files": stats["files"]}
 
     def _open_collection(self, db_path: Path) -> Chroma:
-        # Свежий экземпляр из диска на каждый поиск: после reindex меняется UUID
-        # коллекции, и закэшированный Chroma указывал бы на несуществующую коллекцию.
+        # ChromaDB 1.x кэширует System по identifier (persist_directory) в процессе.
+        # После атомарной подмены chroma_db/ (reindex без рестарта) старый System
+        # указывает на удалённые сегменты → "Missing metadata segment".
+        # Отслеживаем stamp chroma.sqlite3 и сбрасываем кэш при его изменении.
+        sqlite_path = db_path / 'chroma.sqlite3'
+        key = str(db_path)
+        try:
+            st = sqlite_path.stat()
+            stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+        except OSError:
+            stamp = None
+
+        if stamp is not None and _db_stamps.get(key) != stamp:
+            if SharedSystemClient is not None:
+                try:
+                    SharedSystemClient.clear_system_cache()
+                except Exception as e:  # pragma: no cover
+                    logger.warning(f"Chroma clear_system_cache failed: {e}")
+            _db_stamps[key] = stamp
+
         return Chroma(
             persist_directory=str(db_path),
             embedding_function=self.embeddings,

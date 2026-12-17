@@ -25,7 +25,7 @@
 | RegEvent | RFC 3680 для междоменного FlexisipChat |
 | lime-server (HTTPS) | X3DH keys, E2E IM |
 | HTTP file-transfer | Вложения в чатах (digest, лимит 50 МБ) |
-| Каталог DNS | Resolve IP, `lime_server_url`, `turn_enabled`, `max_accounts` |
+| Каталог DNS | Resolve IP, `lime_server_url`, `turn_enabled`, `max_accounts` — **артефакт, сейчас не требуется** |
 
 Клиент ходит на **имя домена** (identity); TCP dial — на `primary_external_ip` из каталога. Identity ≠ route.
 
@@ -65,6 +65,8 @@
 | localhost TCP | 6065 | RegEvent (не снаружи) |
 
 ### 3.3. Домен и каталог
+
+> **Каталог DNS — артефакт:** в текущем сценарии не настраивается и не используется. Достаточно A-записи identity-домена `<domain>` → `<public-ip>` (нужна для TLS-сертификата и входа клиента).
 
 - Домен(ы) identity заведены в каталоге (`ours:true`, `active:true`).
 - В resolve должны быть (по мере готовности): `primary_external_ip`, `turn_enabled=true`, `lime_server_url`, при необходимости `admin_api_url` (пусто → клиент сам `https://{domain}:8092`).
@@ -636,6 +638,8 @@ curl -sk --http1.1 --digest -u <login>:<password> \
 
 ## 13. Каталог — финальные поля
 
+> **Артефакт:** каталог DNS сейчас не используется; раздел оставлен для справки.
+
 После подъёма сервисов обновить domain record:
 
 | Поле | Значение |
@@ -663,7 +667,7 @@ APK — `app/build/outputs/apk/solsip/debug/solsip-debug.apk` (release: `solsip-
 
 На аккаунте домена:
 
-1. Domain = имя каталога (не IP).  
+1. Domain = identity-домен `<domain>` (не IP).  
 2. REGISTER OK (SOCI).  
 3. Same-domain звонок: звук (ICE/TURN/MediaRelay).  
 4. Swipe → входящий через FCM.  
@@ -680,8 +684,8 @@ Cross-domain: route INVITE на IP **callee**-обменника; STUN/TURN ос
 ## 15. Чеклист после установки
 
 ```bash
-# Каталог
-curl -fsS "https://<catalog-host>/v1/resolve?domain=<domain>"
+# DNS A-запись
+dig +short <domain>
 
 # MySQL + Admin
 curl -fsS http://PLACEHOLDER_ADMIN_HOST/health

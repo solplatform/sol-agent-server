@@ -138,17 +138,18 @@ All `checkCommand` values in the Flexisip plan/quickstart (8 steps) are **univer
 
 - `00-about.md` — справка «о проекте» (что настраиваем и ссылки: https://solplatform.github.io, Linphone/Flexisip); приложение показывает её в начале установки (`k=1`).
 - `00-plan.md` contains the full list of **8 steps** (step, title, checkCommand) in a single chunk (≤600 chars). With `k=1` the API returns the entire plan — the LLM extracts all 8 steps from it.
-- Плейсхолдеры (`<domain>`, `<public-ip>`, `<app-password>`, `<flexisip-password>`, `<admin-password>`, `<catalog>`, `<hash>`, `<project-number>`, `<private-ip>`) приложение спрашивает у пользователя и подставляет в команды (включая `checkCommand`).
+- Плейсхолдеры (`<domain>`, `<public-ip>`, `<app-password>`, `<flexisip-password>`, `<admin-password>`, `<hash>`, `<project-number>`, `<private-ip>`) приложение спрашивает у пользователя и подставляет в команды (включая `checkCommand`); identity-домен спрашивается один раз в начале установки.
 - Шаг 6 создаёт главного администратора `admin` (`06-3b-admin-user.md`, пароль спрашивается у пользователя); шаг 8 отдаёт пользователю клиент XMobile (`08-6-client-app.md`).
 - The installer fetches commands per step with a query like `commands for step N: <title>` (`k=4`). Files in `quickstart/` start with `Шаг N` (substeps: `Шаг 1.1`, `Шаг 4`, `Шаг 6.1`) so the LLM can match chunks to the plan step.
-- Quickstart index files (`01-prepare.md` … `08-catalog.md`) contain RAG keywords: `Installation step N of 8 ... Installation plan step by step.`
+- Quickstart index files (`01-prepare.md` … `08-verify.md`) contain RAG keywords: `Installation step N of 8 ... Installation plan step by step.`
+- Каталог DNS — артефакт, в текущем сценарии не используется (нужна только A-запись `<domain>` → `<public-ip>`).
 - `scripts/check_domain_docs.py` validates the RAG contract: each quickstart file ≤600 chars and starts with `Шаг N`, `00-plan.md` ≤600 chars with sequential steps matching quickstart index files, no broken local links, no NUL bytes.
 
 ### Chunking Strategy
 
 Every file in `quickstart/` is **≤ 600 characters** and starts with `Шаг N` on line 1 (index files: `# Шаг N: ...`). This guarantees that every chunk begins with the step number, enabling the LLM to sort and order installation steps correctly.
 
-The `01-prepare.md` … `08-catalog.md` are **index files** with links to split sections (e.g. `01-1a-docker-repo.md`, `04-1e-tls-flexisip-config.md`, `06-1-geo.md`).
+The `01-prepare.md` … `08-verify.md` are **index files** with links to split sections (e.g. `01-1a-docker-repo.md`, `04-1e-tls-flexisip-config.md`, `06-1-geo.md`).
 
 ### Quickstart Files
 
@@ -161,7 +162,7 @@ The `01-prepare.md` … `08-catalog.md` are **index files** with links to split 
 | 5 | `05-coturn.md` | `05-1-install.md`, `05-2-config.md`, `05-3-run.md`, `05-4a-check.md`, `05-4b-check-note.md`, `05-5-checkcommand.md` | Coturn STUN/TURN |
 | 6 | `06-xmobile-admin.md` | `06-1-build.md`, `06-2-config.md`, `06-3-systemd.md`, `06-3b-admin-user.md`, `06-4-check.md`, `06-5-checkcommand.md`, `06-1-geo.md` | xmobile-admin + Geo БД (6.1) + root admin `admin` (6.2) |
 | 7 | `07-push.md` | `07-1-getkey.md`, `07-2-config.md`, `07-3-check.md`, `07-4-checkcommand.md` | Push (FCM) |
-| 8 | `08-catalog.md` | `08-1-dns.md`, `08-2-ports.md`, `08-3-checklist.md`, `08-4-next.md`, `08-5-checkcommand.md`, `08-6-client-app.md` | Каталог, проверка портов, клиент XMobile (Android) |
+| 8 | `08-verify.md` | `08-1-dns.md`, `08-2-ports.md`, `08-3-checklist.md`, `08-4-next.md`, `08-5-checkcommand.md`, `08-6-client-app.md` | DNS, проверка портов, клиент XMobile (Android) |
 
 ### Flexisip Domain Tree
 
@@ -226,7 +227,7 @@ domains/flexisip/
 │   ├── 07-2-config.md
 │   ├── 07-3-check.md
 │   ├── 07-4-checkcommand.md
-│   ├── 08-catalog.md
+│   ├── 08-verify.md
 │   ├── 08-1-dns.md
 │   ├── 08-2-ports.md
 │   ├── 08-3-checklist.md
@@ -253,6 +254,7 @@ domains/flexisip/
 All domains use the same embedding model, configured in `app/rag/engine.py`:
 
 - **Model:** `BAAI/bge-m3` (singleton — one copy per process, shared by all domains)
+- **ChromaDB cache:** `search()` resets Chroma's in-process persistent-system cache when `chroma.sqlite3` changes (mtime/size/inode), so atomic reindex works without restarting the service
 - **Type:** Multilingual sentence transformer
 - **Languages:** Supports both English and Russian (and 100+ other languages)
 - **Normalization:** `normalize_embeddings=True`; new/reindexed collections use cosine distance (`hnsw:space=cosine`)

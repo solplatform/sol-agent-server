@@ -120,8 +120,10 @@ GET /api/domains
 ```
 
 - Игнорируются каталоги/файлы, начинающиеся с `_` или `.`, а также `chroma_db/` и `logs/`.
-- Один `RAGEngine` на процесс; `search()` не использует in-memory кэш Chroma (свежий инстанс из диска),
-  чтобы переиндексация без рестарта не давала `Collection does not exist`.
+- Один `RAGEngine` на процесс; `search()` открывает свежий `Chroma` из диска и сбрасывает
+  внутренний кэш ChromaDB (`SharedSystemClient.clear_system_cache()`) при изменении
+  `chroma.sqlite3` (mtime/size/inode) — переиндексация без рестарта не даёт ни
+  «Collection does not exist», ни «Missing metadata segment».
 - Эндпоинт `/api/chat` синхронный: FastAPI выполняет его в threadpool (encode/search не блокирует event loop).
 - **Step-expansion для установщика:** если question содержит `commands`/`команд` и `step N`/`шаг N`,
   возвращаются ВСЕ split-файлы `quickstart/NN-<digit>*.md` (кроме `*checkcommand*`) в порядке
@@ -139,7 +141,7 @@ domains/{name}/
 ├── 00-plan.md           # План установщика: N шагов + checkCommand (≤600 chars, один chunk для k=1)
 ├── quickstart.md        # Человекочитаемый индекс шагов (ссылки)
 ├── quickstart/          # RAG-ориентированные файлы: каждый ≤600 chars, первая строка «Шаг N…»
-│   ├── 01-prepare.md … 08-catalog.md   # index-файлы шагов
+│   ├── 01-prepare.md … 08-verify.md   # index-файлы шагов
 │   └── 01-1a-*.md, 04-1e-*.md, 06-1-geo.md, ...
 ├── installation.md      # Reference (§1–§19): полные конфиги, troubleshooting
 ├── documents/           # Загруженные файлы (.md, .txt, .pdf; любая вложенность)
