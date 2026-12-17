@@ -1,7 +1,7 @@
 Шаг 8: Проверка поднятого сервера
 
 ```bash
-curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
 systemctl is-active xmobile-admin
 sudo docker ps --format '{{.Names}} {{.Status}}' | grep -E 'flexisip|redis'
 ss -tlnp | grep -E '5060|5061|8092'

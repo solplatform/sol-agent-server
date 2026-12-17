@@ -320,16 +320,16 @@ sudo systemctl restart xmobile-admin
 #### 8.2.4. Что отдаёт API (для приёмки)
 
 ```bash
-# IP глазами сервера
-curl -fsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/myip
+# IP глазами сервера (localhost: SAN сертификата = domain, поэтому -k)
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/myip
 
 # Lookup (подставить публичный IP клиента, не RFC1918)
-curl -fsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo?ip=<public-ip>"
+curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo?ip=<public-ip>"
 
 # Dropdown
-curl -fsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries
-curl -fsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/regions?country_id=<id>"
-curl -fsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/cities?region_id=<id>"
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries
+curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/regions?country_id=<id>"
+curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/cities?region_id=<id>"
 ```
 
 Loopback и частные IP → **пустой** geo (ожидаемо). VPN/прокси-IP могут резолвиться «не туда» или в пустоту — ограничение базы, не баг Admin.
@@ -345,15 +345,15 @@ Loopback и частные IP → **пустой** geo (ожидаемо). VPN/�
 ### 8.3. Проверка Admin + Geo
 
 ```bash
-curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
 # login → token → GET /v1/admin/me
 # POST /v1/admin/subscribers — тестовый абонент
 
 # Geo
 ls -lh "$GEO_UPDATE_DIR"/SxGeoCity.dat          # размер адекватный
 tail -n 20 "$GEO_UPDATE_DIR"/update.log          # последний update OK
-curl -fsS "http://PLACEHOLDER_ADMIN_HOST/v1/admin/geo?ip=<public-ip>"
-curl -fsS http://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries | head
+curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo?ip=<public-ip>"
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries | head
 ```
 
 | Симптом | Действие |
@@ -401,7 +401,7 @@ JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `pr
 
 ```bash
 TARGET=/dev/shm/firebase-service-account.json
-sudo curl -sf -m 10 "http://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
+sudo curl -skf -m 10 "https://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
 sudo chown root:root "$TARGET"
 sudo chmod 600 "$TARGET"
 ```
@@ -694,7 +694,7 @@ Cross-domain: route INVITE на IP **callee**-обменника; STUN/TURN ос
 dig +short <domain>
 
 # MySQL + Admin
-curl -fsS http://PLACEHOLDER_ADMIN_HOST/health
+curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
 systemctl is-active xmobile-admin
 
 # Registrar
@@ -908,14 +908,13 @@ sudo apt-get install -y nginx certbot python3-certbot-nginx
 ### 19.3. Получение сертификата
 
 ```bash
-# Запрос сертификата Let's Encrypt для домена
-sudo certbot --nginx -d <domain>
-
-# При первом запуске:
-# 1. Введите email для уведомлений
-# 2. Согласитесь с условиями
-# 3. Выберите redirect HTTP → HTTPS (рекомендуется)
+# Let's Encrypt для домена: RSA + цепочка ISRG Root X1
+# (ECDSA-цепочка YE2/Root YE/ISRG X2 не проходит проверку на Android 11 / SolSIP)
+sudo certbot --nginx -d <domain> --non-interactive --agree-tos \
+  --register-unsafely-without-email --key-type rsa --preferred-chain 'ISRG Root X1'
 ```
+
+Проверка цепочки: `openssl s_client -connect <domain>:5061 -servername <domain>` — последний issuer должен быть `ISRG Root X1`.
 
 Сертификат будет сохранён в:
 - **Полный цепочечный сертификат:** `/etc/letsencrypt/live/<domain>/fullchain.pem`
@@ -947,8 +946,11 @@ DOMAIN="<domain>"
 mkdir -p /etc/flexisip/tls
 cp -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem" /etc/flexisip/tls/
 cp -f "/etc/letsencrypt/live/$DOMAIN/privkey.pem" /etc/flexisip/tls/
-chmod 600 /etc/flexisip/tls/privkey.pem
+chmod 644 /etc/flexisip/tls/fullchain.pem
+chmod 640 /etc/flexisip/tls/privkey.pem
+chgrp xmobile /etc/flexisip/tls/privkey.pem 2>/dev/null || true
 docker restart xmobile-flexisip 2>/dev/null || true
+systemctl restart xmobile-admin 2>/dev/null || true
 EOF
 sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh
 ```
@@ -964,6 +966,15 @@ transports=sip:* sips:*
 tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
 ```
+
+xmobile-admin использует те же файлы (`/etc/xmobile/xmobile-admin.env`):
+
+```ini
+TLS_CERT_FILE=/etc/flexisip/tls/fullchain.pem
+TLS_KEY_FILE=/etc/flexisip/tls/privkey.pem
+```
+
+Ключ должен быть читаем пользователем `xmobile`: `chgrp xmobile /etc/flexisip/tls/privkey.pem && chmod 640 /etc/flexisip/tls/privkey.pem`.
 
 ### 19.6. Transports (SIPS на 5061)
 

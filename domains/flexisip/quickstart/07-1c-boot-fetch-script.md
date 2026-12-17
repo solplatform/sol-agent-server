@@ -6,7 +6,7 @@ sudo tee /usr/local/sbin/fetch-firebase-key.sh >/dev/null <<'EOF'
 set -e
 DOMAIN="<domain>"
 TARGET=/dev/shm/firebase-service-account.json
-curl -sf -m 10 "http://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
+curl -skf -m 10 "https://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
 chown root:root "$TARGET"
 chmod 600 "$TARGET"
 test -s "$TARGET"
