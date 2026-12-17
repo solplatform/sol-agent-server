@@ -133,15 +133,22 @@ Lab-only строки с domain=IP/alias — не продуктовый пут�
 
 ```ini
 [module::Authentication]
+enabled=true
+auth-domains=<domain>
+realm=
 db-implementation=soci
 soci-backend=mysql
 soci-connection-string=db=xmobile_sip user=flexisip password='…' host=… port=…
 soci-password-request=SELECT password, algorithm FROM accounts WHERE login = :id AND domain = :domain AND activated = 1 AND deleted_at IS NULL
-# realm пустой → challenge = From-domain
 cache-expire=0
 # lab: digest только на REGISTER; prod-политика фильтров — отдельно
 filter=request.method == 'REGISTER'
+available-algorithms=MD5
+disable-qop-auth=true
+no-403=false
 ```
+
+`auth-domains=<domain>` обязателен: без него Flexisip молча не обрабатывает REGISTER. `realm=` пустой → challenge = From-domain.
 
 `cache-expire=0` обязателен: иначе смена пароля через Admin/self-service до ~30 мин выглядит «сломанной».
 
@@ -149,11 +156,15 @@ filter=request.method == 'REGISTER'
 
 ```ini
 [module::Registrar]
+enabled=true
+reg-domains=<domain>
 db-implementation=redis
-# redis-server=…
+redis-server-domain=127.0.0.1
+redis-server-port=6379
 max-expires=31536000
 min-expires=60
 max-contacts-by-aor=1
+max-contacts-per-registration=1
 enable-gruu=true
 unique-id-parameters=+sip.instance
 ```
@@ -163,7 +174,21 @@ unique-id-parameters=+sip.instance
 ### 6.3. Router / Push-ready
 
 ```ini
+[stun-server]
+enabled=false
+
+[module::DoSProtection]
+enabled=false
+
+[module::SanityChecker]
+enabled=true
+
+[module::NatHelper]
+enabled=true
+nat-traversal-strategy=contact-correction
+
 [module::Router]
+enabled=true
 fork-late=true
 parent-domain-fallback=false
 call-fork-timeout=45
@@ -184,11 +209,8 @@ filter=!(request.method == 'SUBSCRIBE' && request.uri.domain contains 'linphone.
 
 ```ini
 [module::MediaRelay]
-enabled=true
-force-public-ip-for-sdp-masquerading=true
-sdp-port-range-min=10000
-sdp-port-range-max=20000
-force-relay-for-non-ice-targets=true
+enabled=false
+# MediaRelay 2.6: iptables/FLEXISIP и падения на fork; STUN/TURN — Coturn.
 ```
 
 ### 6.6. Transports / TLS
