@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """CLI script for domain indexing (knowledge base training).
 
-Run from the sol_agent_backend root:
+Run from the sol-agent-server root:
     python scripts/index_domain.py --domain flexisip
     python scripts/index_domain.py --all
     python scripts/index_domain.py --domain flexisip --dry-run
+    python scripts/index_domain.py --domain flexisip --api-url http://127.0.0.1:8002
+    python scripts/index_domain.py --domain flexisip --skip-verify
 """
 
 import argparse
@@ -15,7 +17,6 @@ import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from urllib.request import urlopen, Request
-from urllib.error import URLError
 
 # Добавить корень проекта в sys.path, чтобы работали импорты из app.*
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -23,25 +24,22 @@ sys.path.insert(0, str(_PROJECT_ROOT))
 
 
 def _setup_domain_logger(domain_name: str) -> logging.Logger:
-    """Set up logger for a specific domain (console + domain log file)."""
+    """Логгер домена: пишет в domains/{name}/logs/ingest.log.
+
+    Propagate=True: сообщения также попадают в общий logs/app.log и консоль
+    (handlers корневого `solagent`), но без дублирования — своих console
+    handlers у доменного логгера нет.
+    """
     logger = logging.getLogger(f"solagent.ingest.{domain_name}")
     logger.setLevel(logging.DEBUG)
-    # Не пропагировать к solagent.ingest — у родителя свои handlers,
-    # иначе сообщения дублируются (свой handler + родительский handler).
-    logger.propagate = False
+    logger.propagate = True
 
-    if logger.handlers:
+    if any(isinstance(h, RotatingFileHandler) for h in logger.handlers):
         return logger
 
     formatter = logging.Formatter(
         "%(asctime)s - %(levelname)s - %(message)s"
     )
-
-    # Консоль
-    console = logging.StreamHandler()
-    console.setLevel(logging.INFO)
-    console.setFormatter(formatter)
-    logger.addHandler(console)
 
     # Файл домена: domains/{name}/logs/ingest.log
     domain_path = _PROJECT_ROOT / "domains" / domain_name
@@ -69,7 +67,7 @@ def check_service_health(
 
     Returns True on first successful 200 response, False after all retries.
     """
-    health_url = f"{base_url}/api/health"
+    health_url = f"{base_url.rstrip('/')}/api/health"
     for attempt in range(1, retries + 1):
         try:
             req = Request(health_url, method="GET")
@@ -84,13 +82,12 @@ def check_service_health(
 
 
 def _verify_domain_query(
-    domain_name: str, logger: logging.Logger
+    domain_name: str, logger: logging.Logger, base_url: str
 ) -> bool:
     """Make a test query to /api/chat and verify a 200 response with chunks."""
     import json as _json
-    from urllib.parse import quote
 
-    url = "http://127.0.0.1:8000/api/chat"
+    url = f"{base_url.rstrip('/')}/api/chat"
     payload = _json.dumps({
         "domain": domain_name,
         "question": "test",
@@ -136,26 +133,8 @@ def _discover_domains() -> list[str]:
     return sorted(
         d.name
         for d in domains_root.iterdir()
-        if d.is_dir() and not d.name.startswith("_")
+        if d.is_dir() and not d.name.startswith("_") and not d.name.startswith(".")
     )
-
-
-def _isolate_loggers() -> None:
-    """Отключить пропагацию на всех solagent.* логгерах кроме solagent.ingest.
-
-    Это нужно, чтобы логгеры RAGEngine (solagent.rag), chat и т.д.
-    не дублировали сообщения через иерархию логгеров.
-    """
-    root = logging.getLogger()
-    for name, logger in root.manager.loggerDict.items():
-        if isinstance(logger, logging.Logger) and name.startswith("solagent."):
-            if not name.startswith("solagent.ingest"):
-                logger.propagate = False
-                # Убрать console-хендлеры — они только мешают в CLI
-                logger.handlers = [
-                    h for h in logger.handlers
-                    if not isinstance(h, logging.StreamHandler)
-                ]
 
 
 def main() -> int:
@@ -178,18 +157,26 @@ def main() -> int:
         action="store_true",
         help="Show plan only, without writing chroma_db",
     )
+    parser.add_argument(
+        "--api-url",
+        default=os.environ.get("SOLAGENT_API_URL", "http://127.0.0.1:8000"),
+        help="Base URL of running API for health/post-index verification "
+             "(default: env SOLAGENT_API_URL or http://127.0.0.1:8000)",
+    )
+    parser.add_argument(
+        "--skip-verify",
+        action="store_true",
+        help="Index without health check and post-index verification "
+             "(offline indexing)",
+    )
     args = parser.parse_args()
+    api_url = args.api_url.rstrip("/")
 
-    # Глобальный логгер
-    setup_logger = __import__("app.core.logging", fromlist=["setup_logger"]).setup_logger
+    # Глобальный логгер (единая конфигурация: консоль + logs/app.log)
+    from app.core.logging import setup_logger
     global_logger = setup_logger("solagent.ingest")
 
-    # Импортировать RAGEngine ДО изоляции логгеров (он создаёт solagent.rag)
-    from app.rag.engine import RAGEngine  # noqa: E402
-
-    # Изолировать логгеры от иерархии solagent.*
-    # (должно быть ПОСЛЕ импорта RAGEngine, чтобы solagent.rag уже существовал)
-    _isolate_loggers()
+    from app.rag.engine import RAGEngine
 
     # Определить список доменов
     if args.domain:
@@ -204,15 +191,20 @@ def main() -> int:
     results_fail: dict[str, str] = {}
 
     # --- Предварительная проверка сервиса ---
-    global_logger.info("Checking Uvicorn service health...")
-    service_healthy = check_service_health()
-    if service_healthy:
-        global_logger.info("Service is healthy (200 OK on /api/health)")
+    service_healthy = False
+    if args.dry_run or args.skip_verify:
+        global_logger.info("Health check skipped (--dry-run/--skip-verify)")
     else:
-        global_logger.warning(
-            "Service is NOT reachable! "
-            "Indexing will proceed, but post-index verification will fail."
-        )
+        global_logger.info(f"Checking Uvicorn service health at {api_url}...")
+        service_healthy = check_service_health(base_url=api_url)
+        if service_healthy:
+            global_logger.info("Service is healthy (200 OK on /api/health)")
+        else:
+            global_logger.warning(
+                f"Service is NOT reachable at {api_url}! "
+                "Post-index verification will FAIL. "
+                "Pass --api-url or --skip-verify for offline indexing."
+            )
 
     for domain_name in domains:
         domain_path = _PROJECT_ROOT / "domains" / domain_name
@@ -221,11 +213,11 @@ def main() -> int:
         # папку logs/ через mkdir(parents=True), что исказит результат)
         if not domain_path.exists():
             msg = f"Domain folder not found: {domain_name}"
-            logging.getLogger(f"solagent.ingest.{domain_name}").error(msg)
+            global_logger.error(msg)
             results_fail[domain_name] = msg
             continue
 
-        # Локальный логгер для домена
+        # Локальный логгер для домена (пишет в domains/{name}/logs/ingest.log)
         domain_logger = _setup_domain_logger(domain_name)
 
         try:
@@ -240,7 +232,7 @@ def main() -> int:
                 results_ok.append(domain_name)
                 continue
 
-            # Реальная индексация
+            # Реальная индексация (атомарная: см. engine.reindex_domain)
             t0 = time.time()
             result = engine.reindex_domain(domain_name)
             elapsed = time.time() - t0
@@ -253,19 +245,29 @@ def main() -> int:
             )
 
             # --- Пост-индексная проверка: тестовый запрос к /api/chat ---
-            if service_healthy:
+            if args.skip_verify:
+                domain_logger.info("Verification skipped (--skip-verify)")
+            elif not service_healthy:
+                msg = (
+                    "Post-index verification failed: service not reachable "
+                    f"at {api_url}"
+                )
+                domain_logger.error(msg)
+                results_fail[domain_name] = msg
+                continue
+            else:
                 domain_logger.info(
                     f"Verifying reindexed domain '{domain_name}' via /api/chat..."
                 )
                 verify_ok = _verify_domain_query(
-                    domain_name, global_logger
+                    domain_name, global_logger, api_url
                 )
                 if verify_ok:
                     domain_logger.info(
                         f"Verification PASSED for '{domain_name}'"
                     )
                 else:
-                    domain_logger.warning(
+                    domain_logger.error(
                         f"Verification FAILED for '{domain_name}' — "
                         f"service returned non-200 or empty result"
                     )

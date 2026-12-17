@@ -3,11 +3,8 @@
 Ключ **не** на постоянный диск: при boot — fetch в `/dev/shm`, затем Flexisip.
 
 ```bash
-# после того как Admin и каталог отдают firebase-key:
-DOMAIN=<domain>
-TARGET=/dev/shm/firebase-service-account.json
-curl -sf -m 10 -H "X-Access-Hash: <hash>" \
-  "${ADMIN_URL}/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
-chmod 600 "$TARGET"
-test -s "$TARGET" && echo ok
+curl -sf -m 10 -H 'X-Access-Hash: <hash>' 'http://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=<domain>' -o /dev/shm/firebase-service-account.json
+sudo chmod 600 /dev/shm/firebase-service-account.json
+test -s /dev/shm/firebase-service-account.json && echo ok
 ```
+`<hash>` — `X-Access-Hash` из register-env узла; для внешнего Admin URL замените `PLACEHOLDER_ADMIN_HOST` (подробнее — §9 installation.md).

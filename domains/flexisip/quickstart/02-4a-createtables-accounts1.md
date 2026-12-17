@@ -1,7 +1,7 @@
 Шаг 2: Создание таблиц (accounts, часть 1)
 
 ```bash
-sudo mysql xmobile_sip <<'SQL'
+cat > /tmp/acc.sql <<'SQL'
 CREATE TABLE IF NOT EXISTS accounts (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   domain VARCHAR(253) NOT NULL,
