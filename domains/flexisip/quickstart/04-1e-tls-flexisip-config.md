@@ -6,15 +6,9 @@
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
 
 [global]
+transports=sip:* sips:*
 tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
-tls-required=true
-
-[module::Transports::5061]
-protocol=tls
-port=5061
-bind=0.0.0.0
-transport=tls
 EOF
 ```
 
