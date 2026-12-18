@@ -49,6 +49,17 @@ SERVER_CHECK_QUERY_RE = re.compile(
     r"|(?:провер\w*\s+(?:поднят\w*\s+|работающ\w*\s+)?сервер)",
     re.IGNORECASE,
 )
+# Режим «Исследование среды»: детерминированный чек-лист 00-research.md
+RESEARCH_QUERY_RE = re.compile(
+    r"(?:\bresearch\b|environment\s+(?:checklist|facts|audit)"
+    r"|исследовани\w*\s+сред\w*|аудит\s+сервер\w*|проверк\w*\s+окружени\w*)",
+    re.IGNORECASE,
+)
+# Режим «Диагностика»: детерминированная карта симптомов 00-diagnostics.md
+DIAGNOSTICS_QUERY_RE = re.compile(
+    r"(?:\bdiagnos\w*|\btroubleshoot\w*|диагностик\w*|не\s+работает|что\s+сломано)",
+    re.IGNORECASE,
+)
 
 _embeddings: Optional[SentenceTransformerEmbeddings] = None
 
@@ -226,7 +237,13 @@ class RAGEngine:
         return sources
 
     def _fixed_sources(self, domain_path: Path, question: str) -> list[str]:
-        """Детерминированные источники для plan/about/client-справки."""
+        """Детерминированные источники для plan/about/client/research/diagnostics."""
+        if DIAGNOSTICS_QUERY_RE.search(question):
+            if (domain_path / "00-diagnostics.md").exists():
+                return ["00-diagnostics.md"]
+        if RESEARCH_QUERY_RE.search(question):
+            if (domain_path / "00-research.md").exists():
+                return ["00-research.md"]
         if PLAN_QUERY_RE.search(question):
             if (domain_path / "00-plan.md").exists():
                 return ["00-plan.md"]
