@@ -11,11 +11,11 @@ syslog-level=error
 unique-id=27f7c5a1e9b84d20
 keepalive-interval=20
 idle-timeout=7200
-transports=sip:* sips:*
+transports=sip:<domain>:5060;transport=tcp;maddr=* sips:<domain>:5061;maddr=*;tls-verify-incoming=0;tls-verify-outgoing=0
 tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
+aliases=<domain> <public-ip> localhost
 EOF
 ```
 
-Пути — внутри контейнера (том `/etc/flexisip/tls:/etc/flexisip/tls:ro`, см. `04-2-run.md`).
-Подробнее — §19 installation.md.
+Пути — внутри контейнера; том см. `04-2-run.md`.
