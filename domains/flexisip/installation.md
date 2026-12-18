@@ -200,6 +200,9 @@ call-fork-current-branches-timeout=45
 
 ```ini
 [module::Forward]
+enabled=true
+default-transport=tcp
+add-path=false
 filter=!(request.method == 'SUBSCRIBE' && request.uri.domain contains 'linphone.org')
 ```
 
@@ -213,13 +216,31 @@ enabled=false
 # MediaRelay 2.6: iptables/FLEXISIP и падения на fork; STUN/TURN — Coturn.
 ```
 
-### 6.6. Transports / TLS
+### 6.6. RegEvent / regevent
 
-- SIPS на 5061; для TCP на 5060 явно `transport=tcp` (голый `sip:…:5060` открывает UDP+TCP и на 2.6 ломал fork).
-- Path/Record-Route advertize **DNS-имя** домена, совпадающее с SAN сертификата (не «голый» WAN IP).
-- Lab за NAT: bind на LAN, в URI — публичная идентичность; hairpin на роутере даёт артефакты Contact/STUN — сигнализация через `contact-correction` + живой TLS flow.
+```ini
+[module::RegEvent]
+enabled=true
+filter=request.uri.domain in '<domain>'
+regevent-server=sip:127.0.0.1:6065;transport=tcp
+```
 
-### 6.7. Версия
+Отдельный контейнер `xmobile-flexisip-regevent` (`etnperlong/flexisip:latest --server regevent -c /usr/local/etc/flexisip/flexisip.conf`) слушает `:6065`; он отвечает на `SUBSCRIBE event:reg` (антиспам PLACEHOLDER_PROD_SERVER проверяет регистрацию вызывающего). Без него антиспам вернёт `403 Caller not registered`.
+
+### 6.7. Transports / TLS
+
+```ini
+[global]
+transports=sip:<domain>:5060;transport=tcp;maddr=* sips:<domain>:5061;maddr=*;tls-verify-incoming=0;tls-verify-outgoing=0
+aliases=<domain> <public-ip> localhost
+```
+
+**Не использовать `transports=sip:* sips:*`**: wildcard делает `Agent::isUs(dest)` истинным для любого адреса, и `module::Forward` отвечает `482 Loop Detected` на cross-domain запросы.
+SIPS на 5061; для TCP на 5060 явно `transport=tcp` (голый `sip:…:5060` открывает UDP+TCP и на 2.6 ломал fork).
+Path/Record-Route advertize **DNS-имя** домена, совпадающее с SAN сертификата (не «голый» WAN IP).
+Lab за NAT: bind на LAN, в URI — публичная идентичность; hairpin на роутере даёт артефакты Contact/STUN — сигнализация через `contact-correction` + живой TLS flow.
+
+### 6.8. Версия
 
 Pin **Flexisip 2.6.x**. Edge 2.7 alpha в lab давал process restart на inter-domain fork.
 
@@ -984,7 +1005,8 @@ sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh
 
 ```ini
 [global]
-transports=sip:* sips:*
+transports=sip:<domain>:5060;transport=tcp;maddr=* sips:<domain>:5061;maddr=*;tls-verify-incoming=0;tls-verify-outgoing=0
+aliases=<domain> <public-ip> localhost
 tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
 ```
@@ -1004,19 +1026,29 @@ TLS_KEY_FILE=/etc/flexisip/tls/privkey.pem
 
 ```ini
 [global]
-transports=sip:* sips:*
+transports=sip:<domain>:5060;transport=tcp;maddr=* sips:<domain>:5061;maddr=*;tls-verify-incoming=0;tls-verify-outgoing=0
+aliases=<domain> <public-ip> localhost
 ```
 
-`transports=sip:* sips:*` — UDP/TCP на стандартном порту 5060 и TLS на 5061.
+`transports=sip:* sips:*` **не использовать**: wildcard делает `Agent::isUs()` истинным для любого адреса → `482 Loop Detected` при пересылке во внешний домен.
 Отдельных секций `[module::Transports::...]` и параметра `tls-required` в 2.6 нет.
 
-Запуск контейнера — тот же, что в `quickstart/04-2-run.md` (с томом `/etc/flexisip/tls`):
+Запуск контейнера — как в `quickstart/04-2-run.md`, с томом `/etc/flexisip/tls`, `/dev/shm` и pinned catalog hosts (`--add-host solsip.com:195.46.191.38 --add-host sip.PLACEHOLDER_PROD_SERVER:195.46.191.38`):
 
 ```bash
 docker run -d --name xmobile-flexisip --restart unless-stopped --network host \
+  --add-host solsip.com:195.46.191.38 --add-host sip.PLACEHOLDER_PROD_SERVER:195.46.191.38 \
   -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
-  -v /etc/flexisip/tls:/etc/flexisip/tls:ro \
+  -v /etc/flexisip/tls:/etc/flexisip/tls:ro -v /dev/shm:/dev/shm:ro \
   etnperlong/flexisip:latest
+```
+
+Regevent-сервер (`SUBSCRIBE event:reg` для антиспама PLACEHOLDER_PROD_SERVER) — отдельный контейнер на `:6065`:
+
+```bash
+docker run -d --name xmobile-flexisip-regevent --restart unless-stopped --network host \
+  -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
+  etnperlong/flexisip:latest --server regevent -c /usr/local/etc/flexisip/flexisip.conf
 ```
 
 ### 19.7. Firewall
