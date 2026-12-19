@@ -1,6 +1,6 @@
 # Flexisip Quick Start — installation plan step by step
 
-Краткие команды для подъёма минимального обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin. Плейсхолдеры: `<password>`, `<public-ip>`, `<domain>`.
+Краткие команды для подъёма минимального обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin. Плейсхолдеры: `<domain>`, `<public-ip>`, `<private-ip>` (только режим `nat`), `<server-mode>` (`vps`/`nat`), `<flexisip-password>`, `<admin-password>`.
 
 Каждый шаг — отдельный самодостаточный файл для RAG.
 
@@ -15,7 +15,7 @@
 | 4 | Flexisip proxy | [04-flexisip.md](quickstart/04-flexisip.md) |
 | 4.1 | TLS-сертификат (Certbot + Nginx) | [04-1d-tls-certbot.md](quickstart/04-1d-tls-certbot.md) |
 | 4.2 | TLS в flexisip.conf | [04-1e-tls-flexisip-config.md](quickstart/04-1e-tls-flexisip-config.md) |
-| 5 | Coturn (STUN/TURN) | [05-coturn.md](quickstart/05-coturn.md) |
+| 5 | Coturn (STUN/TURN; режим VPS/NAT) | [05-coturn.md](quickstart/05-coturn.md) |
 | 6 | xmobile-admin (сборка, systemd) | [06-xmobile-admin.md](quickstart/06-xmobile-admin.md) |
 | 6.1 | Geo БД Sypex (SxGeoCity.dat) | [06-1-geo.md](quickstart/06-1-geo.md) |
 | 6.2 | TLS для xmobile-admin (:8092) | [06-2a-admin-tls.md](quickstart/06-2a-admin-tls.md) |

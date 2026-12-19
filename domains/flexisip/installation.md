@@ -249,8 +249,11 @@ Pin **Flexisip 2.6.x**. Edge 2.7 alpha в lab давал process restart на in
 ## 7. Coturn
 
 - UDP 3478 + relay-диапазон (по умолчанию ~49152–49252 → порядка 50 релэй-звонков на ноду).
-- VPS: `external-ip=<public>`.
-- Lab за NAT: `external-ip=<public>/<private>`.
+- **Два режима сервера** (установщик спрашивает `<server-mode>` на шаге 5):
+  - `vps` — обычный VPS с публичным IP: `external-ip=<public IPv4>`;
+  - `nat` — сервер за NAT/DNAT: `external-ip=<public IPv4>/<private IPv4>`.
+  Публичный адрес берётся из `<public-ip>` (IPv4 или домен — резолвится в IP); приватный — `<private-ip>` (спрашивается только в режиме `nat`).
+- В `/etc/turnserver.conf` пишется маркер `# solagent-mode: <server-mode>`, а `checkCommand` шага 5 сверяет его + процесс `turnserver`. Поэтому смена режима = «Сбросить установку» → выбрать другой `<server-mode>` → выполнить шаг 5 (конфиг TURN перезапишется с бэкапом и Coturn перезапустится); остальные шаги при этом пропустятся по своим checkCommand.
 - Lab часто `no-auth`; **продукт** — TURN REST / auth-secret, креды не в APK.
 - В каталоге у **всех** рабочих доменов `turn_enabled=true` (иначе «дозвон есть, звука нет» при жёстком NAT).
 

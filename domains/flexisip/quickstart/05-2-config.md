@@ -1,14 +1,21 @@
-Шаг 5: Конфигурация
+Шаг 5: Конфигурация TURN
 
-`/etc/turnserver.conf`:
+Режим `<server-mode>`: `vps` — `<public-ip>` (IPv4 или домен, резолвится); `nat` — `<public-ip>/<private-ip>`.
 
 ```bash
-sudo tee /etc/turnserver.conf >/dev/null <<'EOF'
+set -e
+MODE="<server-mode>"
+PUB="<public-ip>"
+case "$PUB" in *[!0-9.]*) PUB="$(getent ahostsv4 "$PUB" | awk '{print $1; exit}')" ;; esac
+EXT="$PUB"
+if [ "$MODE" = "nat" ]; then EXT="$PUB/<private-ip>"; fi
+sudo cp -a /etc/turnserver.conf{,.bak} 2>/dev/null || true
+sudo tee /etc/turnserver.conf >/dev/null <<EOF
 listening-port=3478
-external-ip=<public-ip>
+external-ip=$EXT
 min-port=49152
 max-port=49252
 no-cli
+# solagent-mode: $MODE
 EOF
 ```
-Для lab за NAT: `external-ip=<public-ip>/<private-ip>`. Для prod: `use-auth-secret` вместо `no-auth`.
