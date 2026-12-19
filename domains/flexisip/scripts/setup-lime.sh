@@ -2,8 +2,11 @@
 # LIME X3DH server (E2E encryption for FlexisipChat) for SolAgent quickstart.
 # Usage: curl -fsSL https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/setup-lime.sh \
 #          | sudo bash -s -- <domain> <flexisip-password>
-# Installs lime-server release/1.3, MySQL DB `lime`, nginx HTTPS endpoint,
-# digest auth via xmobile_sip.accounts and 2-day log rotation.
+# Installs xmobile-lime (pinned patched lime-server 1.3: catalog hooks + generic
+# federation), MySQL DB `lime`, nginx HTTPS endpoint, digest auth via
+# xmobile_sip.accounts and 2-day log rotation.
+# Source repo: https://github.com/solplatform/xmobile-lime (mirror tarball on
+# PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-lime.tar.gz).
 set -euo pipefail
 DOMAIN="${1:?usage: setup-lime.sh <domain> <flexisip-password>}"
 DB_PASS="${2:?usage: setup-lime.sh <domain> <flexisip-password>}"
@@ -13,6 +16,10 @@ LIME_ETC=/etc/xmobile-lime
 LIME_LOG=/var/opt/belledonne-communications/log/lime-server
 check_lime() {
   [ -f "$LIME_ETC/lime-server.conf" ] || return 1
+  [ -f "$LIME_WEB/lime.php" ] && [ -f "$LIME_WEB/authenticated_lime.php" ] || return 1
+  grep -q 'lime_catalog_outbound_credentials' "$LIME_WEB/lime.php" || return 1
+  grep -q 'lime_catalog_inbound_hash' "$LIME_WEB/authenticated_lime.php" || return 1
+  [ -f "$LIME_WEB/lime-catalog-federation.php" ] || return 1
   code="$(curl -sk --max-time 15 --resolve "${DOMAIN}:443:127.0.0.1" \
     -X POST -H "From: <sip:probe@${DOMAIN}>" -o /dev/null -w '%{http_code}' \
     "https://${DOMAIN}/lime-server/lime-server.php" || true)"
@@ -30,65 +37,26 @@ done
 PHP_SOCK="$(ls /run/php/php*-fpm.sock /run/php/php-fpm.sock 2>/dev/null | head -1 || true)"
 if [ -z "$PHP_SOCK" ]; then echo "php-fpm socket not found" >&2; exit 1; fi
 mkdir -p "$LIME_WEB/lime-server" "$LIME_ETC" "$LIME_LOG" /var/log/xmobile-lime /var/www/certbot
-if [ ! -f "$LIME_WEB/lime-server.php" ]; then
-  ARCH=/tmp/lime-server-release-1.3.tar.gz
-  curl -4 -fsSL --connect-timeout 20 --max-time 120 -o "$ARCH" \
-    "https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/lime-server-release-1.3.tar.gz" \
-    || curl -4 -fsSL --connect-timeout 20 --max-time 300 -o "$ARCH" \
-       "https://gitlab.linphone.org/BC/public/lime-server/-/archive/release/1.3/lime-server-release-1.3.tar.gz"
-  rm -rf /tmp/lime-src && mkdir -p /tmp/lime-src
-  tar -xzf "$ARCH" -C /tmp/lime-src --strip-components=1
-  SRC=/tmp/lime-src/src; [ -f "$SRC/lime-server.php" ] || SRC=/tmp/lime-src
-  cp -a "$SRC/." "$LIME_WEB/"
-  rm -rf /tmp/lime-src "$ARCH"
-fi
+# Always deploy pinned patched sources (also upgrades an existing stock install).
+ARCH=/tmp/xmobile-lime.tar.gz
+curl -4 -fsSL --connect-timeout 20 --max-time 120 -o "$ARCH" \
+  "https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-lime.tar.gz" \
+  || curl -4 -fsSL --connect-timeout 20 --max-time 300 -o "$ARCH" \
+     "https://github.com/solplatform/xmobile-lime/archive/refs/heads/main.tar.gz"
+rm -rf /tmp/lime-src && mkdir -p /tmp/lime-src
+tar -xzf "$ARCH" -C /tmp/lime-src --strip-components=1
+SRC=/tmp/lime-src/src; [ -f "$SRC/lime-server.php" ] || SRC=/tmp/lime-src
+BACKUP="/var/backups/xmobile-lime-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP"; cp -a "$LIME_WEB"/*.php "$BACKUP/" 2>/dev/null || true
+cp -a "$SRC/." "$LIME_WEB/"
+rm -rf /tmp/lime-src "$ARCH"
+grep -q 'lime_catalog_outbound_credentials' "$LIME_WEB/lime.php" \
+  || { echo "xmobile-lime source lacks outbound catalog hook" >&2; exit 1; }
+grep -q 'lime_catalog_inbound_hash' "$LIME_WEB/authenticated_lime.php" \
+  || { echo "xmobile-lime source lacks inbound catalog hook" >&2; exit 1; }
+[ -f "$LIME_WEB/lime-catalog-federation.php" ] \
+  || { echo "xmobile-lime source lacks lime-catalog-federation.php" >&2; exit 1; }
 ln -sfn ../lime-server.php "$LIME_WEB/lime-server/lime-server.php"
-cat > "$LIME_WEB/lime-catalog-federation.php" <<'PHPFED'
-<?php
-/* Generic LIME federation for real domains (no domain lists / whitelists).
- * Foreign endpoint: https://<foreign-domain>/lime-server/lime-server.php
- * Trust: LIME_FOREIGN_SHARED_SECRET + digest; outbound hash binds local AUTH_REALM and foreign domain. */
-function lime_catalog_is_local_domain($domain) {
-    if (!defined('LIME_LOCAL_DOMAINS') || !is_array(LIME_LOCAL_DOMAINS)) {
-        return defined('AUTH_REALM') && strcasecmp($domain, AUTH_REALM) === 0;
-    }
-    foreach (LIME_LOCAL_DOMAINS as $localDomain) {
-        if (strcasecmp($domain, $localDomain) === 0) return true;
-    }
-    return false;
-}
-function lime_catalog_valid_domain($domain) {
-    return is_string($domain) &&
-        preg_match('/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/', strtolower(trim($domain))) === 1;
-}
-function lime_catalog_resolve_domain($domain) {
-    static $cache = array();
-    if (!lime_catalog_valid_domain($domain)) return false;
-    $domain = strtolower(trim($domain));
-    if (lime_catalog_is_local_domain($domain)) return false;
-    if (array_key_exists($domain, $cache)) return $cache[$domain];
-    return $cache[$domain] = array(
-        'url' => 'https://'.$domain.'/lime-server/lime-server.php',
-        'ip' => '',
-    );
-}
-function lime_catalog_outbound_credentials($domain) {
-    if (!defined('LIME_FOREIGN_SHARED_SECRET') || !defined('AUTH_REALM')) return false;
-    $endpoint = lime_catalog_resolve_domain($domain);
-    if ($endpoint === false) return false;
-    $a1 = hash('sha256', AUTH_REALM.':'.strtolower(trim($domain)).':'.LIME_FOREIGN_SHARED_SECRET);
-    $cafile = defined('LIME_CATALOG_CAFILE') ? LIME_CATALOG_CAFILE : '';
-    return array($endpoint['url'], null, $a1, AUTH_REALM, $endpoint['ip'], $cafile);
-}
-function lime_catalog_inbound_hash($foreignDomain) {
-    if (!defined('LIME_FOREIGN_SHARED_SECRET') || !defined('AUTH_REALM')) return null;
-    if (!lime_catalog_valid_domain($foreignDomain)) return null;
-    $domain = strtolower(trim($foreignDomain));
-    if (lime_catalog_is_local_domain($domain)) return null;
-    return hash('sha256', $domain.':'.AUTH_REALM.':'.LIME_FOREIGN_SHARED_SECRET);
-}
-?>
-PHPFED
 cp /etc/ssl/certs/ca-certificates.crt "$LIME_ETC/cafile.pem" 2>/dev/null || : > "$LIME_ETC/cafile.pem"
 if curl -4 -fsSL --connect-timeout 10 --max-time 60 -o /tmp/xmobile-root-ca.pem \
      "https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-catalog-root-ca.pem" 2>/dev/null; then
