@@ -119,7 +119,7 @@
 
 ### 5.3. Seed
 
-Первый root-admin (`login='admin'`, `role='admin'`, `owner_id=NULL`, `can_create_admins=1`, `can_grant_admin_create=1`) создаётся SQL на шаге 6 (`quickstart/06-3b-admin-user.md`); пароль спрашивается у пользователя, в `accounts.password` пишется HA1 = `MD5('admin:<domain>:<password>')`.
+Первый root-admin xmobile-admin (`login='admin'`, `role='admin'`, `owner_id=NULL`, `can_create_admins=1`, `can_grant_admin_create=1`) создаётся SQL на шаге 6 (`quickstart/06-3b-admin-user.md`); пароль администратора xmobile-admin (`<admin-password>`, он же для входа в SolSIP) спрашивается у пользователя, в `accounts.password` пишется HA1 = `MD5('admin:<domain>:<password>')`.
 Тестовые subscriber создаются через Admin API после его запуска.
 HA1 для MD5: `MD5(login:domain:password)` — отдельно на каждый identity-domain (если один логин на нескольких доменах — несколько строк).
 
@@ -1053,17 +1053,26 @@ docker run -d --name xmobile-flexisip-regevent --restart unless-stopped --networ
 
 ### 19.7. Firewall
 
-Откройте порты:
+Установщик настраивает UFW на шаге 8 (`quickstart/08-0-firewall.md`). Вручную:
 ```bash
-# SIP TCP (plain)
+# SSH — обязательно до enable, чтобы не потерять доступ
+sudo ufw allow 22/tcp
+# SIP TCP (plain) и SIPS TLS
 sudo ufw allow 5060/tcp
-# SIPS TLS
 sudo ufw allow 5061/tcp
-# HTTP (только для Certbot, можно закрыть после получения сертификата)
+# HTTP (Certbot; можно закрыть после получения сертификата) и HTTPS (LIME, file-transfer, Admin)
 sudo ufw allow 80/tcp
-# HTTPS (для LIME, file-transfer, Admin)
 sudo ufw allow 443/tcp
+# xmobile-admin
+sudo ufw allow 8092/tcp
+# STUN/TURN, Coturn relay, MediaRelay
+sudo ufw allow 3478/udp
+sudo ufw allow 49152:49252/udp
+sudo ufw allow 10000:20000/udp
+sudo ufw --force enable
+sudo ufw status numbered
 ```
+На VPS также откройте эти порты в firewall/security group провайдера (Yandex Cloud / AWS / etc.) — изнутри сервера он не настраивается.
 
 ### 19.8. Проверка
 

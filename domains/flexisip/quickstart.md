@@ -21,7 +21,8 @@
 | 6.2 | TLS для xmobile-admin (:8092) | [06-2a-admin-tls.md](quickstart/06-2a-admin-tls.md) |
 | 6.2 | Root admin (логин admin) | [06-3b-admin-user.md](quickstart/06-3b-admin-user.md) |
 | 7 | Push (FCM) — JSON в tmpfs | [07-push.md](quickstart/07-push.md) |
-| 8 | Проверка портов и клиент | [08-verify.md](quickstart/08-verify.md) |
+| 8 | Сеть (firewall, DNS), порты и клиент | [08-verify.md](quickstart/08-verify.md) |
+| 8.0 | Firewall (UFW) | [08-0-firewall.md](quickstart/08-0-firewall.md) |
 | 8.1 | Клиент XMobile (Android) | [08-6-client-app.md](quickstart/08-6-client-app.md) |
 | 8.2 | Проверка поднятого сервера | [08-7-server-check.md](quickstart/08-7-server-check.md) |
 
