@@ -1,6 +1,7 @@
-Шаг 9: Междоменный чат
+Шаг 9: Междоменный чат — проверено
 
-- Оба узла: LIME https://<domain>/lime-server/lime-server.php + regevent :6065 (шаг 4); без regevent SUBSCRIBE reg → 503.
-- LIME federation: общий секрет + generic lime-catalog-federation.php; cert-path=null (не ''), иначе `Unable to set local cert chain file ''`; CA=system+XMobile root; потом restart php-fpm.
-- Stale 1:1 FlexisipChat (Queued/no participants, старый conf-id): удалить/создать чат заново на обоих (RECYCLE_CHAT — только xmobileDebug; pm clear нельзя).
-- Успех: `Federation POST for <peer>` → `Got getPeerBundle` → `1 key bundles` → `InProgress → Delivered`.
+- LIME только xmobile-lime (lime-server 1.3 + hooks/federation); сток → "has no key bundle". cert-path=null (не ''), CA=system+XMobile root, после правок restart php-fpm.
+- Federation: POST https://<peer>/lime-server/lime-server.php, общий LIME_FOREIGN_SHARED_SECRET; без списков/каталога.
+- Peer обязан иметь regevent :6065: без него SUBSCRIBE Event: reg → 503, с ним → 200 Ok.
+- Проверено 19.12: sip.solplatform.pro ↔ sip.PLACEHOLDER_PROD_SERVER работает.
+- Stale 1:1 (Queued/no participants): удалить/создать чат; RECYCLE_CHAT — xmobileDebug, pm clear нельзя.
