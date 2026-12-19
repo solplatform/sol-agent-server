@@ -7,3 +7,4 @@
 - [09-1: Установка Conference + LIME](09-1-chat.md)
 - [09-2: checkCommand (installer)](09-2-checkcommand.md)
 - [09-3: Заметки и грабли](09-3-note.md)
+- [09-4: Междоменный чат — проверка](09-4-crossdomain.md)

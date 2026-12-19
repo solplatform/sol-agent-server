@@ -78,7 +78,7 @@ function lime_catalog_outbound_credentials($domain) {
     if ($endpoint === false) return false;
     $a1 = hash('sha256', AUTH_REALM.':'.strtolower(trim($domain)).':'.LIME_FOREIGN_SHARED_SECRET);
     $cafile = defined('LIME_CATALOG_CAFILE') ? LIME_CATALOG_CAFILE : '';
-    return array($endpoint['url'], '', $a1, AUTH_REALM, $endpoint['ip'], $cafile);
+    return array($endpoint['url'], null, $a1, AUTH_REALM, $endpoint['ip'], $cafile);
 }
 function lime_catalog_inbound_hash($foreignDomain) {
     if (!defined('LIME_FOREIGN_SHARED_SECRET') || !defined('AUTH_REALM')) return null;
