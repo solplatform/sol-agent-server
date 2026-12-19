@@ -1,6 +1,6 @@
-Шаг 6: Root admin
+Шаг 6: Администратор xmobile-admin
 
-Логин `admin`, пароль `<admin-password>` (request_user_input), domain `<domain>`:
+Логин `admin`, пароль `<admin-password>` (xmobile-admin и клиент SolSIP), domain `<domain>`:
 
 ```bash
 sudo mysql xmobile_sip <<SQL
