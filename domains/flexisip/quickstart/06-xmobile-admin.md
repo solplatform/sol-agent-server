@@ -1,6 +1,6 @@
 # Шаг 6: xmobile-admin
 
-Installation step 6 of 8 for Flexisip exchange node: xmobile-admin server. This is step 6 of 8. Installation plan step by step.
+Installation step 6 of 9 for Flexisip exchange node: xmobile-admin server. This is step 6 of 9. Installation plan step by step.
 Сборка и запуск Admin-сервера (CRUD абонентов, квоты, Geo).
 
 ## Разделы

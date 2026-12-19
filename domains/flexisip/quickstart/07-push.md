@@ -1,6 +1,6 @@
 # Шаг 7: Push (FCM) — JSON в tmpfs
 
-Шаг 7 из 8. Получение Firebase-ключа и настройка Push-модуля Flexisip.
+Шаг 7 из 9. Получение Firebase-ключа и настройка Push-модуля Flexisip.
 
 ## Разделы
 

@@ -1,6 +1,6 @@
 # Шаг 8: Сеть, порты и клиент
 
-Flexisip exchange node: firewall, DNS, ports, client app. Installation step 8 of 8.
+Flexisip exchange node: firewall, DNS, ports, client app. Installation step 8 of 9.
 Проверка сети, портов сервисов и выдача клиента XMobile.
 
 ## Разделы

@@ -1,6 +1,6 @@
 # Flexisip Quick Start — installation plan step by step
 
-Краткие команды для подъёма минимального обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin. Плейсхолдеры: `<domain>`, `<public-ip>`, `<private-ip>` (только режим `nat`), `<server-mode>` (`vps`/`nat`), `<flexisip-password>`, `<admin-password>`.
+Краткие команды для подъёма обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin, Conference (группы и Встречи), LIME (E2E-шифрование). Плейсхолдеры: `<domain>`, `<public-ip>`, `<private-ip>` (только режим `nat`), `<server-mode>` (`vps`/`nat`), `<flexisip-password>`, `<admin-password>`.
 
 Каждый шаг — отдельный самодостаточный файл для RAG.
 
@@ -25,6 +25,7 @@
 | 8.0 | Firewall (UFW) | [08-0-firewall.md](quickstart/08-0-firewall.md) |
 | 8.1 | Клиент XMobile (Android) | [08-6-client-app.md](quickstart/08-6-client-app.md) |
 | 8.2 | Проверка поднятого сервера | [08-7-server-check.md](quickstart/08-7-server-check.md) |
+| 9 | Chat: Conference (группы, Встречи) + LIME (E2E) | [09-chat.md](quickstart/09-chat.md) |
 
 ## checkCommand (installer)
 
