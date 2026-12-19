@@ -1,7 +1,7 @@
 Шаг 5: checkCommand (installer)
 
 ```bash
-systemctl is-active --quiet coturn 2>/dev/null || pgrep -x turnserver >/dev/null
+pgrep -x turnserver >/dev/null && grep -q 'solagent-mode: <server-mode>' /etc/turnserver.conf
 ```
 
-Exit code 0 — Coturn активен (systemd-сервис или процесс `turnserver`), шаг можно пропустить.
+Exit code 0 — Coturn активен и `/etc/turnserver.conf` настроен под выбранный режим (`vps`/`nat`); шаг можно пропустить. При смене режима проверка не пройдёт — конфиг TURN перезапишется и Coturn перезапустится.
