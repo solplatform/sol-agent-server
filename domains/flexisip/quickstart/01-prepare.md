@@ -1,6 +1,6 @@
 # Шаг 1: Подготовка сервера
 
-Installation step 1 of 8 for Flexisip exchange node: Docker, Go, base packages. This is step 1 of 8. Installation plan step by step.
+Installation step 1 of 9 for Flexisip exchange node: Docker, Go, base packages. This is step 1 of 9. Installation plan step by step.
 
 Установка базовых пакетов: Docker, MySQL, Nginx, PHP-FPM, Go, Redis, Git.
 

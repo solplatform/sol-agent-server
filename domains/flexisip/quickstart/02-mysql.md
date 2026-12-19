@@ -1,6 +1,6 @@
 # Шаг 2: MySQL
 
-Installation step 2 of 8. Installation plan step by step.
+Installation step 2 of 9. Installation plan step by step.
 
 - [02-1a: MySQL/MariaDB](02-1a-install-mysql.md)
 - [02-1c: Проверка](02-1c-install-check.md)

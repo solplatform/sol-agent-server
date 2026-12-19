@@ -1,6 +1,6 @@
 # Шаг 3: Redis (Registrar)
 
-Installation step 3 of 8 for Flexisip exchange node: Redis registrar. This is step 3 of 8. Installation plan step by step.
+Installation step 3 of 9 for Flexisip exchange node: Redis registrar. This is step 3 of 9. Installation plan step by step.
 Запуск Redis как registrar для Flexisip.
 
 ## Разделы

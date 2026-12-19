@@ -1,6 +1,6 @@
 # Шаг 5: Coturn
 
-Installation step 5 of 8 for Flexisip exchange node: Coturn STUN/TURN server. This is step 5 of 8. Installation plan step by step.
+Installation step 5 of 9 for Flexisip exchange node: Coturn STUN/TURN server. This is step 5 of 9. Installation plan step by step.
 Установка и настройка STUN/TURN сервера для WebRTC. Режим сервера (`vps` / `nat`) задаётся на шаге 5 и меняется переустановкой.
 
 ## Разделы
