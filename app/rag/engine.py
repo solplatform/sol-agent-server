@@ -31,6 +31,8 @@ CHUNK_OVERLAP = 150
 COLLECTION_METADATA = {"hnsw:space": "cosine"}
 # "commands for step 12: ..." / "шаг 3 ..."
 STEP_QUERY_RE = re.compile(r"(?:step|шаг)\s*(\d+)", re.IGNORECASE)
+# Запрос команд удаления шага: "uninstall/remove/удалить ... step N"
+UNINSTALL_QUERY_RE = re.compile(r"(?:uninstall|remove|удал\w*)", re.IGNORECASE)
 # Детерминированные спец-запросы установщика/клиента: фиксированные файлы.
 PLAN_QUERY_RE = re.compile(
     r"(?:installation\s+plan|план\s+установки|00-plan)", re.IGNORECASE
@@ -236,6 +238,16 @@ class RAGEngine:
             sources.append(f"quickstart/{name}")
         return sources
 
+    def _uninstall_step_sources(self, domain_path: Path, step: int) -> list[str]:
+        """Команды удаления шага N: `quickstart/uninstall/NN-*.md`."""
+        uninstall_dir = domain_path / "quickstart" / "uninstall"
+        if not uninstall_dir.exists():
+            return []
+        return [
+            f"quickstart/uninstall/{p.name}"
+            for p in sorted(uninstall_dir.glob(f"{step:02d}-*.md"))
+        ]
+
     def _fixed_sources(self, domain_path: Path, question: str) -> list[str]:
         """Детерминированные источники для plan/about/client/research/diagnostics."""
         if DIAGNOSTICS_QUERY_RE.search(question):
@@ -288,7 +300,14 @@ class RAGEngine:
             match = STEP_QUERY_RE.search(question)
             q_lower = question.lower()
             if match and ("command" in q_lower or "команд" in q_lower):
-                step_sources = self._step_sources(domain_path, int(match.group(1)))
+                if UNINSTALL_QUERY_RE.search(question):
+                    step_sources = self._uninstall_step_sources(
+                        domain_path, int(match.group(1))
+                    )
+                    if not step_sources:
+                        return []
+                else:
+                    step_sources = self._step_sources(domain_path, int(match.group(1)))
 
         if not step_sources:
             fixed_sources = self._fixed_sources(domain_path, question)
