@@ -100,6 +100,22 @@ def check_domain(domain_dir: Path) -> list[str]:
                 errors.append(
                     f"{md}: first line must start with 'Шаг N: ...', got {first[:50]!r}"
                 )
+
+        uninstall_dir = qs_dir / "uninstall"
+        if uninstall_dir.exists():
+            for md in sorted(uninstall_dir.glob("*.md")):
+                text = texts.get(md) or md.read_text(encoding="utf-8")
+                n = len(text)
+                if n > MAX_CHARS:
+                    errors.append(f"{md}: {n} chars > {MAX_CHARS}")
+                first = next(
+                    (ln.strip() for ln in text.splitlines() if ln.strip()), ""
+                )
+                if not STEP_LINE_RE.match(first):
+                    errors.append(
+                        f"{md}: first line must start with 'Шаг N: ...', "
+                        f"got {first[:50]!r}"
+                    )
     return errors
 
 

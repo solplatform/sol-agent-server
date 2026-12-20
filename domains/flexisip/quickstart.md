@@ -72,3 +72,7 @@ ss -tlnp | grep -E '5060|5061|8092'
 Логи и проверка поднятого сервера — [quickstart/08-7-server-check.md](quickstart/08-7-server-check.md).
 
 REGISTER с клиента (Domain = `<domain>`, Proxy пусто) → same-domain звонок → swipe+push.
+
+## Удаление и обновление
+
+В установщике у каждого шага есть кнопки «Обновить» (принудительный повтор команд шага) и «Удалить» (команды из `quickstart/uninstall/NN-*.md` с подтверждением).
