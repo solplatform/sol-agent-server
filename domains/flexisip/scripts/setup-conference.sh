@@ -24,8 +24,7 @@ rc() {
 if docker ps --format '{{.Names}}' | grep -qx xmobile-flexisip-conference \
   && ss -tln | grep -q ':6064' \
   && [ "$(rc HLEN "fs:conference-focus@${DOMAIN}" 2>/dev/null || echo 0)" = 1 ]; then
-  echo "Conference already running for ${DOMAIN}"
-  exit 0
+  echo "Conference already running for ${DOMAIN}; applying config update"
 fi
 mkdir -p /etc/xmobile "$DATA" "$LOGS"
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
