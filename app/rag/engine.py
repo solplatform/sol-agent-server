@@ -41,6 +41,7 @@ ABOUT_QUERY_RE = re.compile(
     r"(?:\babout\b|overview|о\s+домене|о\s+продукте|purpose\s+links)",
     re.IGNORECASE,
 )
+LOCALE_QUERY_RE = re.compile(r"(?:lang|locale|language)=([a-zA-Z]{2})")
 CLIENT_APP_QUERY_RE = re.compile(
     r"(?:client\s+app|android\s+install|мобильн\w*\s+приложен|приглаш\w*|invit\w*)",
     re.IGNORECASE,
@@ -260,6 +261,12 @@ class RAGEngine:
             if (domain_path / "00-plan.md").exists():
                 return ["00-plan.md"]
         if ABOUT_QUERY_RE.search(question):
+            locale_match = LOCALE_QUERY_RE.search(question)
+            lang = locale_match.group(1).lower() if locale_match else "en"
+            if lang != "en":
+                localized = domain_path / f"00-about.{lang}.md"
+                if localized.exists():
+                    return [f"00-about.{lang}.md"]
             if (domain_path / "00-about.md").exists():
                 return ["00-about.md"]
         if CLIENT_APP_QUERY_RE.search(question):
