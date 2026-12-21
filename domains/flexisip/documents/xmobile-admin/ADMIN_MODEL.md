@@ -71,6 +71,7 @@ UI дерева грузит **один уровень** за раз (`GET /v1/a
 
 - **Каталоговый** домен (есть строка в `domain_records`): Admin **всегда** проверяет account-quota у каталога (`managed:true`).
 - **Обычный** домен (`managed:false`, строки нет): лимитов пользователей **нет**.
+- Каталог не настроен/недоступен → fallback `max_accounts=9999` (не `503`).
 - `max_accounts <= 0` → без ограничения.
 - Кэш account-quota на стороне Admin: **1 час**.
 
@@ -88,7 +89,7 @@ UI дерева грузит **один уровень** за раз (`GET /v1/a
 | каталог активен, операция не растёт за лимит | normal | normal |
 | операция увеличивает экспозицию домена выше `max_accounts` | normal | `409 domain_account_limit` (+ `domain`, `max_accounts`, `current`, `projected`) |
 | каталоговый домен неактивен | empty `accounts` | `403 domain_disabled` |
-| каталог недоступен / ошибка | empty list | `503 domain_quota_check_failed` |
+| каталог недоступен / ошибка | normal (fallback 9999) | normal до 9999; выше `409 domain_account_limit` |
 | обычный домен (`managed:false`) | normal | normal (без лимитов) |
 
 Стабильные коды для клиента: `domain_account_limit`, `domain_disabled`, `domain_quota_check_failed`.
