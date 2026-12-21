@@ -1,6 +1,6 @@
 # Flexisip Quick Start — installation plan step by step
 
-Краткие команды для подъёма обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin, Conference (группы и Встречи), LIME (E2E-шифрование). Плейсхолдеры: `<domain>`, `<public-ip>`, `<private-ip>` (только режим `nat`), `<server-mode>` (`vps`/`nat`), `<flexisip-password>`, `<admin-password>`.
+Краткие команды для подъёма обменника: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), xmobile-admin, Conference (группы и Встречи), LIME (E2E-шифрование). Проверено на Ubuntu и Debian. Плейсхолдеры: `<domain>`, `<public-ip>`, `<private-ip>` (только режим `nat`), `<server-mode>` (`vps`/`nat`), `<flexisip-password>`, `<admin-password>`.
 
 Каждый шаг — отдельный самодостаточный файл для RAG.
 

@@ -1,5 +1,7 @@
 # Flexisip exchange node — о проекте (About / Overview)
 
+Проверено на Ubuntu и Debian.
+
 About Flexisip: overview, purpose, links. Flexisip — открытый SIP/IM-сервер (Belledonne): https://www.flexisip.org , https://github.com/BelledonneCommunications/flexisip
 
 XMobile / SolPlatform — форк Linphone/Flexisip: https://solplatform.github.io
