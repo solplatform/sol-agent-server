@@ -809,20 +809,20 @@ tail -20 ~/.solagent/actions.log 2>/dev/null
 
 ### 18.1. Как установлен Flexisip на рабочих инсталляциях
 
-#### PLACEHOLDER_PROD_SERVER (продакшен)
+#### <prod-server> (продакшен)
 - **Способ:** Docker (self-built образы)
 - **Образ:** `xmobile-flexisip:2.6.1-anti-push` (362 MB) — кастомный образ с патчами TrustedInbound + FCM push
 - **Базовый образ:** собирается из GitHub (`github.com/BelledonneCommunications/flexisip`) + Linphone SDK (GitLab)
-- **Dockerfile:** `deploy-PLACEHOLDER_PROD_SERVER/Dockerfile.flexisip-2.6.1-offline` (offline-сборка из pre-assembled source tree)
-- **Запуск:** `docker compose up -d` (compose в `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/deploy-PLACEHOLDER_PROD_SERVER/`)
+- **Dockerfile:** `deploy-<prod-server>/Dockerfile.flexisip-2.6.1-offline` (offline-сборка из pre-assembled source tree)
+- **Запуск:** `docker compose up -d` (compose в `<deploy-path>/xmobile-flexisip/deploy-<prod-server>/`)
 - **Зависимости в контейнере:** Redis :6380, Coturn :3478, conference :6064
 - **Systemd unit:** отсутствует (управление через docker compose)
-- **Конфиг:** `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/deploy-PLACEHOLDER_PROD_SERVER/flexisip.conf` (bind-mount в контейнер)
+- **Конфиг:** `<deploy-path>/xmobile-flexisip/deploy-<prod-server>/flexisip.conf` (bind-mount в контейнер)
 - **Контейнеры:**
-  - `PLACEHOLDER_PROD_SERVER-flexisip` — `xmobile-flexisip:2.6.1-anti-push` (proxy)
-  - `PLACEHOLDER_PROD_SERVER-flexisip-redis` — `redis:7-alpine`
-  - `PLACEHOLDER_PROD_SERVER-flexisip-conference` — `xmobile-flexisip-conference:1.0`
-  - `PLACEHOLDER_PROD_SERVER-stun-coturn` — `coturn/coturn:latest`
+  - `<prod-server>-flexisip` — `xmobile-flexisip:2.6.1-anti-push` (proxy)
+  - `<prod-server>-flexisip-redis` — `redis:7-alpine`
+  - `<prod-server>-flexisip-conference` — `xmobile-flexisip-conference:1.0`
+  - `<prod-server>-stun-coturn` — `coturn/coturn:latest`
   - `amnezia-awg2` — VPN (не относится к Flexisip)
 
 #### xrp1 (lab)
@@ -901,7 +901,7 @@ ss -tlnp | grep 506
 Если нужны кастомные патчи (TrustedInbound, FCM push, viaContainsUrlHost):
 ```bash
 # На workstation с доступом к GitLab BC:
-cd xmobile-flexisip/deploy-PLACEHOLDER_PROD_SERVER
+cd xmobile-flexisip/deploy-<prod-server>
 docker build -f Dockerfile.flexisip-2.6.1-offline -t xmobile-flexisip:2.6.1-push .
 
 # Скопировать образ на сервер:
@@ -1036,11 +1036,11 @@ aliases=<domain> <public-ip> localhost
 `transports=sip:* sips:*` **не использовать**: wildcard делает `Agent::isUs()` истинным для любого адреса → `482 Loop Detected` при пересылке во внешний домен.
 Отдельных секций `[module::Transports::...]` и параметра `tls-required` в 2.6 нет.
 
-Запуск контейнера — как в `quickstart/04-2-run.md`, с томом `/etc/flexisip/tls`, `/dev/shm` и pinned catalog hosts (`--add-host solsip.com:195.46.191.38 --add-host sip.PLACEHOLDER_PROD_SERVER:195.46.191.38`):
+Запуск контейнера — как в `quickstart/04-2-run.md`, с томом `/etc/flexisip/tls`, `/dev/shm` и pinned catalog hosts (`--add-host solsip.com:195.46.191.38 --add-host <sip-domain>:195.46.191.38`):
 
 ```bash
 docker run -d --name xmobile-flexisip --restart unless-stopped --network host \
-  --add-host solsip.com:195.46.191.38 --add-host sip.PLACEHOLDER_PROD_SERVER:195.46.191.38 \
+  --add-host solsip.com:195.46.191.38 --add-host <sip-domain>:195.46.191.38 \
   -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
   -v /etc/flexisip/tls:/etc/flexisip/tls:ro -v /dev/shm:/dev/shm:ro \
   etnperlong/flexisip:latest

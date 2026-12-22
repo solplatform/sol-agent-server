@@ -5,7 +5,7 @@
 3. Redis|`redis-cli ping`
 4. Flex|`sudo docker top xmobile-flexisip`
 5. TURN|`pgrep turnserver&&sudo grep -q 'solagent-mode: <server-mode>' /etc/turnserver.conf`
-6. Adm|`curl -skf https://PLACEHOLDER_ADMIN_HOST/health`
+6. Adm|`curl -skf https://<admin-host>:8092/health`
 7. Push|`test -s /dev/shm/firebase-service-account.json`
 8. Net|`sudo ufw status|grep -qw active&&getent hosts <domain>`
 9. Chat|`ss -tln|grep -q 6064&&grep -q lime_catalog /var/www/xmobile-lime/lime.php&&curl -s -d '' -w %{http_code} https://<domain>/lime-server/lime-server.php|grep 401`
