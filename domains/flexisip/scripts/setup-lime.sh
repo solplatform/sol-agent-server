@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # LIME X3DH server (E2E encryption for FlexisipChat) for SolAgent quickstart.
-# Usage: curl -fsSL https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/setup-lime.sh \
+# Usage: curl -fsSL <script-download-url>/flexisip/setup-lime.sh \
 #          | sudo bash -s -- <domain> <flexisip-password>
 # Installs xmobile-lime (pinned patched lime-server 1.3: catalog hooks + generic
 # federation), MySQL DB `lime`, nginx HTTPS endpoint, digest auth via
 # xmobile_sip.accounts and 2-day log rotation.
 # Source repo: https://github.com/solplatform/xmobile-lime (mirror tarball on
-# PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-lime.tar.gz).
+# <script-download-url>/flexisip/xmobile-lime.tar.gz).
 set -euo pipefail
 DOMAIN="${1:?usage: setup-lime.sh <domain> <flexisip-password>}"
 DB_PASS="${2:?usage: setup-lime.sh <domain> <flexisip-password>}"
@@ -40,7 +40,7 @@ mkdir -p "$LIME_WEB/lime-server" "$LIME_ETC" "$LIME_LOG" /var/log/xmobile-lime /
 # Always deploy pinned patched sources (also upgrades an existing stock install).
 ARCH=/tmp/xmobile-lime.tar.gz
 curl -4 -fsSL --connect-timeout 20 --max-time 120 -o "$ARCH" \
-  "https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-lime.tar.gz" \
+  "<script-download-url>/flexisip/xmobile-lime.tar.gz" \
   || curl -4 -fsSL --connect-timeout 20 --max-time 300 -o "$ARCH" \
      "https://github.com/solplatform/xmobile-lime/archive/refs/heads/main.tar.gz"
 rm -rf /tmp/lime-src && mkdir -p /tmp/lime-src
@@ -59,7 +59,7 @@ grep -q 'lime_catalog_inbound_hash' "$LIME_WEB/authenticated_lime.php" \
 ln -sfn ../lime-server.php "$LIME_WEB/lime-server/lime-server.php"
 cp /etc/ssl/certs/ca-certificates.crt "$LIME_ETC/cafile.pem" 2>/dev/null || : > "$LIME_ETC/cafile.pem"
 if curl -4 -fsSL --connect-timeout 10 --max-time 60 -o /tmp/xmobile-root-ca.pem \
-     "https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-catalog-root-ca.pem" 2>/dev/null; then
+     "<script-download-url>/flexisip/xmobile-catalog-root-ca.pem" 2>/dev/null; then
   cat /tmp/xmobile-root-ca.pem >> "$LIME_ETC/cafile.pem"
   rm -f /tmp/xmobile-root-ca.pem
 fi

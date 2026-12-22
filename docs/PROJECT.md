@@ -15,8 +15,8 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
 
 | Окружение | Домен | Порт | Где запущено | Назначение |
 |-----------|-------|------|-------------|------------|
-| **Dev** | `dev.solplatform.pro` | → `PLACEHOLDER_DEV_LAN_IP:8000` | Локальная машина | Разработка |
-| **Prod** | `api.solplatform.pro` | → `127.0.0.1:8002` | Сервер (`sol-agent-server`) | Продакшен |
+| **Dev** | `dev.solplatform.pro` | → `<dev-lan-ip>:8000` | Локальная машина | Разработка |
+| **Prod** | `api.solplatform.pro` | → `127.0.0.1:8002` | Сервер (`<prod-server>`) | Продакшен |
 
 ### Сетевая схема
 
@@ -25,18 +25,18 @@ SolAgent — RAG-агент с поддержкой мульти-LLM (OpenAI, Gi
 │  Интернет                                                  │
 └────────────┬───────────────────────────┬────────────────┘
              │                           │
-    dev.solplatform.pro          api.solplatform.pro
-    (SSL: Lets Encrypt)          (SSL: Lets Encrypt)
-             │                           │
-             ▼                           ▼
+     dev.solplatform.pro          api.solplatform.pro
+     (SSL: Lets Encrypt)          (SSL: Lets Encrypt)
+              │                           │
+              ▼                           ▼
 ┌─────────────────────────┐  ┌──────────────────────────────┐
 │  Nginx на сервере        │  │  Nginx на сервере             │
-│  :443 → PLACEHOLDER_DEV_LAN_IP:8000│  │  :443 → 127.0.0.1:8002       │
+│  :443 → <dev-lan-ip>:8000│  │  :443 → 127.0.0.1:8002       │
 └────────────┬────────────┘  └────────────┬─────────────────┘
-             │                             │
-             ▼                             ▼
+              │                             │
+              ▼                             ▼
 ┌─────────────────────────────────────────┐  ┌──────────────────────────────┐
-│  Локальная машина                        │  │  Сервер (PLACEHOLDER_PROD_SERVER)       │
+│  Локальная машина                        │  │  Сервер (<prod-server>)       │
 │  uvicorn :8000 (systemd, без --reload)   │  │  <deploy-path>/sol-agent-server/ │
 │  start-dev.sh: uvicorn :8000, без --reload│  │  uvicorn 127.0.0.1:8002       │
 │                                          │  │  (start-prod.sh)              │
