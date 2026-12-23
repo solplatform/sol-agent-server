@@ -428,7 +428,11 @@ Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service a
 JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `private_key`, `client_email`, …).  
 **Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts`; установщик определяет его автоматически из service account JSON через Firebase Management API (`projects.get` → `projectNumber`), пользователю ничего вводить не нужно.
 
-Ключ на узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается через Admin и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
+Ключ на SIP-узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается через Admin и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
+
+Где лежит сам файл: на DNS-хосте (`xmobile-dns`), в таблице `firebase_keys.firebase_key_path`
+(например `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/secrets/firebase-service-account.json`, постоянный диск).
+SIP-узел получает его копию только в tmpfs.
 
 Источник JSON:
 
@@ -463,29 +467,49 @@ sudo chmod 600 "$TARGET"
 
 `/dev/shm` очищается при reboot. Нужен systemd **oneshot**, который:
 
-1. дожидается сети (и Admin, если он на том же хосте);
+1. дожидается сети и **Admin** (ретраи curl, пока `https://PLACEHOLDER_ADMIN_HOST` не ответит);
 2. пишет JSON в `/dev/shm/…`;
 3. завершается успешно только если файл непустой;
-4. идёт **до** unit/compose Flexisip (`After=` / `Requires=`).
+4. после записи ключа перезапускает Flexisip (`docker restart xmobile-flexisip`), если proxy в Docker стартовал раньше юнита.
+
+**Гонка на boot (частая причина поломки push):** `xmobile-admin` начинает слушать `:8092` на секунду позже старта юнита, а Docker-контейнер Flexisip (`restart: unless-stopped`) поднимается ещё до fetch-юнита. Без ретраев `curl` падает (exit 7), ключа нет, и Flexisip уходит в цикл рестартов:
+`Flexisip::main - Error, caught an unexpected exception: failed to open firebase service account file: /dev/shm/firebase-service-account.json`.
 
 ```ini
 # /etc/systemd/system/flexisip-fetch-firebase.service
 [Unit]
-Description=Fetch FCM service account into tmpfs
-After=network-online.target xmobile-admin.service
-Wants=network-online.target
+Description=Fetch FCM key into tmpfs
+After=network-online.target xmobile-admin.service docker.service
+Wants=network-online.target xmobile-admin.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/sbin/fetch-firebase-key.sh <identity-domain>
-# скрипт: curl → /dev/shm/firebase-service-account.json, exit ≠ 0 если файл пуст
+TimeoutStartSec=300
+ExecStart=/usr/local/sbin/fetch-firebase-key.sh
+# скрипт: curl с ретраями (до ~120 с) → /dev/shm/firebase-service-account.json,
+# root:root 600, exit ≠ 0 если файл пуст, затем docker restart xmobile-flexisip
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-Flexisip (unit или override):
+Скрипт `/usr/local/sbin/fetch-firebase-key.sh` (ретраи + restart контейнера):
+
+```sh
+#!/bin/sh
+set -e
+DOMAIN="<identity-domain>"
+T=/dev/shm/firebase-service-account.json
+i=0
+until curl -skf -m 5 "https://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$T.tmp" && [ -s "$T.tmp" ]; do
+  i=$((i+1)); [ "$i" -ge 60 ] && exit 1; sleep 2
+done
+mv "$T.tmp" "$T"; chown root:root "$T"; chmod 600 "$T"
+docker restart xmobile-flexisip >/dev/null 2>&1 || true
+```
+
+Flexisip (если это systemd-unit, а не Docker):
 
 ```ini
 [Unit]
@@ -497,10 +521,9 @@ Requires=flexisip-fetch-firebase.service
 
 ```bash
 sudo systemctl enable flexisip-fetch-firebase.service
-# unit Flexisip уже enabled — после reboot: fetch → flexisip
 ```
 
-**Docker-Flexisip:** oneshot на **хосте** до `docker start` / в `depends_on`+entrypoint, который ждёт появления файла. Монтируйте каталог `/dev/shm` (иначе при отсутствии файла Docker создаст каталог на месте файла):
+**Docker-Flexisip:** контейнер (`restart: unless-stopped`) стартует раньше юнита и без ключа падает в Restarting — поэтому скрипт сам делает `docker restart xmobile-flexisip` после успешного fetch. Обязательно монтируйте `/dev/shm` (иначе при отсутствии файла Docker создаст каталог на месте файла):
 
 ```yaml
 volumes:
@@ -509,16 +532,17 @@ volumes:
 
 В `flexisip.conf` **внутри** контейнера — путь, совпадающий с mount (см. справа). User процесса в контейнере должен читать файл.
 
-Порядок boot: **fetch → файл в tmpfs → start Flexisip**.
+Порядок boot: **docker start → admin → fetch (ретраи) → ключ в tmpfs → docker restart Flexisip**.
 
 Проверка после reboot:
 
 ```bash
 test -s /dev/shm/firebase-service-account.json && echo ok || echo MISSING
 systemctl status flexisip-fetch-firebase.service
+docker ps --format '{{.Names}} {{.Status}}' | grep flexisip
 ```
 
-Если `MISSING` — push не заработает, пока fetch не выполнится успешно.
+Если `MISSING` — push не заработает и Flexisip будет в Restarting, пока fetch не выполнится успешно: `sudo systemctl start flexisip-fetch-firebase.service`.
 
 ### 9.4. Конфиг Flexisip
 
@@ -564,6 +588,7 @@ docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|PNR|110 Push|FirebaseV1' |
 | FirebaseV1 / auth errors | JSON пустой/битый; неверный project number; нет `google-auth`; права на файл |
 | Push sent, нет звонка | `fork-late=false` или короткий fork timeout |
 | После reboot push исчез | нет oneshot / `Requires`; Admin недоступен или curl упал |
+| После reboot Flexisip `Restarting`, в логах `failed to open firebase service account file` | fetch-юнит упал из-за гонки с admin (без ретраев) → `sudo systemctl start flexisip-fetch-firebase.service` (скрипт повторит fetch и перезапустит контейнер); обновить скрипт/юнит из шага 7 |
 | 404 на входящем после idle | `max-expires` слишком маленький |
 
 Ожидаемый cold start: INVITE → FCM ≈ 0.1 с → wake+REGISTER ≈ 10 с → 180.

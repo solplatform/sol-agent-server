@@ -5,13 +5,15 @@ sudo tee /usr/local/sbin/fetch-firebase-key.sh >/dev/null <<'EOF'
 #!/bin/sh
 set -e
 DOMAIN="<domain>"
-TARGET=/dev/shm/firebase-service-account.json
-curl -skf -m 10 "https://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$TARGET"
-chown root:root "$TARGET"
-chmod 600 "$TARGET"
-test -s "$TARGET"
+T=/dev/shm/firebase-service-account.json
+i=0
+until curl -skf -m 5 "https://PLACEHOLDER_ADMIN_HOST/internal/firebase-key?domain=${DOMAIN}" -o "$T.tmp" && [ -s "$T.tmp" ]; do
+  i=$((i+1)); [ "$i" -ge 60 ] && exit 1; sleep 2
+done
+mv "$T.tmp" "$T"; chown root:root "$T"; chmod 600 "$T"
+docker restart xmobile-flexisip >/dev/null 2>&1 || true
 EOF
 sudo chmod 700 /usr/local/sbin/fetch-firebase-key.sh
 ```
 
-Скрипт пишет ключ в tmpfs при загрузке сервера; файл root-owned.
+Ретраи ждут admin до 120 с; после ключа — restart Flexisip.
