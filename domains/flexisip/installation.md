@@ -63,6 +63,7 @@
 | TCP 443 | HTTPS | LIME + file-transfer на identity-domain |
 | localhost TCP | 6064 | conference (не снаружи) |
 | localhost TCP | 6065 | RegEvent (не снаружи) |
+| localhost TCP | 6379 | Redis registrar (**только 127.0.0.1**, наружу не открывать) |
 
 ### 3.3. Домен и каталог
 
@@ -168,6 +169,8 @@ max-contacts-per-registration=1
 enable-gruu=true
 unique-id-parameters=+sip.instance
 ```
+
+**Персистентность Redis обязательна:** named volume + AOF (см. `quickstart/03-1-run.md`). В Redis лежат все bindings `fs:<user>@<domain>` и привязка `fs:conference-focus@<domain>`; при рестарте/пересоздании контейнера без volume они теряются — входящие и группы → 404, а из-за `max-expires=31536000` клиенты не перерегистрируются до открытия приложения. Flexisip 2.6 не поддерживает пароль к Redis (`redis-server-domain/port/timeout`) — поэтому порт публикуется только на `127.0.0.1`. Миграция существующего Redis — §10.5.
 
 В `[global]`: **стабильный** `unique-id` (16 hex). Иначе pub-GRUU пустой → conference 603 Decline.
 
@@ -600,6 +603,30 @@ redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
 
 Не переключать live A/V-комнаты на audio-only без очистки конференций в БД — focus падает.
 
+**Focus пропал (Redis потерял данные / нет volume):** в `docker logs xmobile-flexisip` — `No contact found for sip:conference-focus@<domain>` и `404 Not Found` на `MESSAGE`/`SUBSCRIBE`; в клиенте — `Unable to send chat message … subscription … errored out` / `NotDelivered` (1:1 при живом binding работает). Conference-контейнер регистрирует focus **один раз при старте** (expire ~68 лет), сам не перерегистрируется.
+
+```bash
+redis-cli HLEN 'fs:conference-focus@<domain>'   # 0
+docker restart xmobile-flexisip-conference      # при старте снова REGISTER focus
+redis-cli HLEN 'fs:conference-focus@<domain>'   # 1
+```
+
+**Миграция существующего Redis на персистентный (без потери bindings):**
+
+```bash
+docker exec xmobile-redis redis-cli SAVE
+docker cp xmobile-redis:/data/dump.rdb /tmp/xmobile-redis-dump.rdb
+docker rm -f xmobile-redis
+docker volume create xmobile-redis-data
+docker run --rm -v xmobile-redis-data:/data -v /tmp:/backup alpine \
+  sh -c 'cp /backup/xmobile-redis-dump.rdb /data/dump.rdb'
+docker run -d --name xmobile-redis --restart unless-stopped \
+  -p 127.0.0.1:6379:6379 -v xmobile-redis-data:/data redis:7
+redis-cli dbsize                              # >0: dump.rdb загружен
+redis-cli CONFIG SET appendonly yes           # включить AOF, затем перезапустить redis
+docker restart xmobile-flexisip-conference    # focus перерегистрируется при старте
+```
+
 ---
 
 ## 11. LIME (E2E)
@@ -746,6 +773,9 @@ systemctl is-active xmobile-admin
 # Registrar
 redis-cli ttl "fs:<user>@<domain>"          # порядок года
 redis-cli HLEN "fs:conference-focus@<domain>"  # 1
+redis-cli info persistence | grep aof_enabled   # 1 — персистентность включена
+docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis  # есть xmobile-redis-data:/data
+ss -tlnp | grep 6379                        # только 127.0.0.1, НЕ 0.0.0.0
 
 # LIME / HFT
 # (команды §11.4 и §12.2 → 401 без учётки)
@@ -780,6 +810,8 @@ tail -20 ~/.solagent/actions.log 2>/dev/null
 | 12 | Conference без libvpx | нет VP8 |
 | 13 | `fallback-route` / INVITE domain whitelist | fork death / silent drop |
 | 14 | LAN IP в `auth-domains` | двойной 401 на public path |
+| 15 | Redis без volume/AOF | Рестарт/пересоздание контейнера → потеряны bindings и `fs:conference-focus` → 404 на входящие и группу; volume + AOF (шаг 3) |
+| 16 | Redis `-p 6379:6379` (наружу, без пароля) | RCE/майнер на хосте; только `-p 127.0.0.1:6379:6379`, 6379 в firewall закрыт |
 
 ---
 
@@ -791,6 +823,7 @@ tail -20 ~/.solagent/actions.log 2>/dev/null
 - Prod TURN с auth; `no-auth` только изолированный lab.  
 - Антиспам (проверка живой регистрации вызывающего) — отдельная фаза после базового стека (`FLEXISIP_KB.md` §11).  
 - Логи LIME/HFT с SIP-identity: ротация maxage ≤ 2 суток.
+- Redis registrar: только `127.0.0.1` (наружу не публиковать; Flexisip 2.6 не умеет пароль Redis), named volume + AOF; 6379 закрыт в UFW и security group провайдера; проверка `ss -tlnp | grep 6379` → только `127.0.0.1`.
 
 ---
 

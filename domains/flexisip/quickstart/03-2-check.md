@@ -3,11 +3,12 @@
 ```bash
 redis-cli ping
 # → PONG
+ss -tlnp | grep 6379
+# → 127.0.0.1:6379 (НЕ 0.0.0.0)
+sudo docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis
+# → ... xmobile-redis-data:/data
 ```
 
 Exit code 0 — Redis отвечает, шаг можно пропустить.
 
-> **Примечание:** Если Redis уже установлен (системный пакет или контейнер) — не запускайте новый контейнер; проверьте, что он слушает `6379` и доступен:
-> ```bash
-> redis-cli -h 127.0.0.1 -p 6379 ping
-> ```
+> Системный redis тоже ок, если слушает только `127.0.0.1:6379` и с персистентностью (AOF). Без неё рестарт Redis теряет регистрации и `fs:conference-focus@<domain>` (группы → 404).

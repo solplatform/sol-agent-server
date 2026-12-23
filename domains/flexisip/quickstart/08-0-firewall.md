@@ -11,4 +11,4 @@ sudo install -d /etc/xmobile
 sudo touch /etc/xmobile/.net_configured
 ```
 
-Откройте те же порты в security group/firewall провайдера VPS (снаружи сервера не настраивается).
+Откройте те же порты в security group провайдера. 6379 (redis) и 3306 (mysql) наружу не открывать.
