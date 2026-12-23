@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Flexisip conference (group chats + A/V "meetings") for SolAgent quickstart.
-# Usage: curl -fsSL <script-download-url>/flexisip/setup-conference.sh \
+# Usage: curl -fsSL https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/setup-conference.sh \
 #          | sudo bash -s -- <domain> <public-ip>
 # Image 1.2: VP8/libvpx, wake-group-offline + no-ice-conference patches.
 set -euo pipefail
@@ -30,7 +30,7 @@ mkdir -p /etc/xmobile "$DATA" "$LOGS"
 if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   echo "Loading $IMAGE ..."
   curl -fsSL --connect-timeout 20 --max-time 600 \
-    "<script-download-url>/flexisip/xmobile-flexisip-conference-1.2.tar.gz" \
+    "https://PLACEHOLDER_SCRIPT_DOWNLOAD_URL/flexisip/xmobile-flexisip-conference-1.2.tar.gz" \
     | gunzip | docker load
 fi
 cat > "$CONF" <<EOF
