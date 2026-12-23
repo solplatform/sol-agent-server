@@ -10,7 +10,7 @@ Each domain is fully isolated — its vector store, logs, and documents live ins
 
 ```
 domains/<name>/
-├── 00-plan.md           # Installer plan: N steps + checkCommand (≤600 chars, one chunk for k=1)
+├── 00-plan.md           # Installer plan: N steps + checkCommand (any size: all chunks returned in order)
 ├── quickstart.md        # Human-readable step index (links)
 ├── quickstart/          # RAG-oriented split files: every file ≤600 chars, line 1 = "Шаг N..."
 │   ├── 01-prepare.md    # Step index files (01-…, 02-…, …, 08-…)
@@ -117,8 +117,8 @@ Flexisip docs use a **three-layer** architecture to avoid duplication while supp
 
 | Layer | File(s) | Purpose | RAG usage |
 |-------|---------|---------|-----------|
-| **About** | `00-about.md` | What it is / purpose / links (https://solplatform.github.io, Linphone/Flexisip) (≤600 chars) | Welcome query (`k=1`) at installer start |
-| **Plan** | `00-plan.md` | 8 top-level steps with checkCommand (no commands, ≤600 chars) | Plan query (`k=1`) → entire plan in one chunk |
+| **About** | `00-about.md` | What it is / purpose / links (https://solplatform.github.io, Linphone/Flexisip) (any size: all chunks returned in order) | Welcome query at installer start |
+| **Plan** | `00-plan.md` | Top-level steps with checkCommand (no commands; any size) | Plan query → entire plan: all chunks of the file, ordered by `chunk_index` |
 | **Quickstart** | `quickstart/0N-*.md` | Step-by-step commands (split into ≤600 char files) | Per-step query (`commands for step N: …`, `k=4`) |
 | **Reference** | `installation.md` | Detailed reference (full configs, troubleshooting, edge cases) | Deep queries return specific sections |
 
@@ -137,17 +137,19 @@ All `checkCommand` values in the Flexisip plan/quickstart (8 steps) are **univer
 ### RAG Optimization
 
 - `00-about.md` — справка «о проекте» (что настраиваем и ссылки: https://solplatform.github.io, Linphone/Flexisip); приложение показывает её в начале установки (`k=1`).
-- `00-plan.md` contains the full list of **8 steps** (step, title, checkCommand) in a single chunk (≤600 chars). With `k=1` the API returns the entire plan — the LLM extracts all 8 steps from it.
+- `00-plan.md` contains the full list of steps (step, title, checkCommand). The file has **no size limit**: the engine returns ALL chunks of `00-plan.md` in document order (`chunk_index`), regardless of the requested `k` — the client extracts all steps from the joined text. The same applies to `00-about*.md`, `00-diagnostics.md`, `00-research.md`.
 - Плейсхолдеры (`<domain>`, `<public-ip>`, `<app-password>`, `<flexisip-password>`, `<admin-password>`, `<hash>`, `<project-number>`, `<private-ip>`) приложение спрашивает у пользователя и подставляет в команды (включая `checkCommand`); identity-домен спрашивается один раз в начале установки.
 - Шаг 6 создаёт главного администратора `admin` (`06-3b-admin-user.md`, пароль спрашивается у пользователя); шаг 8 отдаёт пользователю клиент XMobile (`08-6-client-app.md`).
 - The installer fetches commands per step with a query like `commands for step N: <title>` (`k=4`). Files in `quickstart/` start with `Шаг N` (substeps: `Шаг 1.1`, `Шаг 4`, `Шаг 6.1`) so the LLM can match chunks to the plan step.
 - Quickstart index files (`01-prepare.md` … `08-verify.md`) contain RAG keywords: `Installation step N of 8 ... Installation plan step by step.`
 - Каталог DNS — артефакт, в текущем сценарии не используется (нужна только A-запись `<domain>` → `<public-ip>`).
-- `scripts/check_domain_docs.py` validates the RAG contract: each quickstart file ≤600 chars and starts with `Шаг N`, `00-plan.md` ≤600 chars with sequential steps matching quickstart index files, no broken local links, no NUL bytes.
+- `scripts/check_domain_docs.py` validates the RAG contract: each quickstart file ≤600 chars and starts with `Шаг N`; `00-plan.md` has sequential steps matching quickstart index files and no size limit; no broken local links, no NUL bytes.
 
 ### Chunking Strategy
 
 Every file in `quickstart/` is **≤ 600 characters** and starts with `Шаг N` on line 1 (index files: `# Шаг N: ...`). This guarantees that every chunk begins with the step number, enabling the LLM to sort and order installation steps correctly.
+
+`00-*.md` files (plan/about/diagnostics/research) are **not** size-limited: chunks are stored with `chunk_index` metadata, and deterministic queries (`plan`, `about`, `diagnostics`, `research`) return all chunks of the file in order. Step files are also returned chunk-ordered, so a step file longer than 600 chars still works.
 
 The `01-prepare.md` … `08-verify.md` are **index files** with links to split sections (e.g. `01-1a-docker-repo.md`, `04-1e-tls-flexisip-config.md`, `06-1-geo.md`).
 
@@ -169,8 +171,8 @@ The `01-prepare.md` … `08-verify.md` are **index files** with links to split s
 
 ```
 domains/flexisip/
-├── 00-about.md                  # About/overview + links (welcome, ≤600 chars)
-├── 00-plan.md                   # Plan: 8 steps + checkCommand (≤600 chars)
+├── 00-about.md                  # About/overview + links (welcome; any size)
+├── 00-plan.md                   # Plan: steps + checkCommand (any size)
 ├── quickstart.md                # Human-readable index (links to all steps)
 ├── installation.md              # Reference (§1–§19)
 ├── quickstart/

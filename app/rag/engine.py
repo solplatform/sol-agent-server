@@ -145,7 +145,18 @@ class RAGEngine:
         documents = self._collect_documents(domain_path)
         if not documents:
             raise FileNotFoundError(f'No files in domain: {domain_name}')
-        split_docs = self.splitter.split_documents(documents)
+        # chunk_index/chunk_count: позиция чанка внутри файла. Нужны, чтобы
+        # детерминированные источники (00-plan.md, 00-diagnostics.md, шаги) можно
+        # было собирать из нескольких чанков в правильном порядке (файл может быть
+        # больше CHUNK_SIZE — 600 символов больше не являются лимитом файла).
+        split_docs: list[Document] = []
+        for doc in documents:
+            parts = self.splitter.split_documents([doc])
+            chunk_count = len(parts)
+            for idx, part in enumerate(parts):
+                part.metadata["chunk_index"] = idx
+                part.metadata["chunk_count"] = chunk_count
+                split_docs.append(part)
         Chroma.from_documents(
             documents=split_docs,
             embedding=self.embeddings,
@@ -320,20 +331,35 @@ class RAGEngine:
             fixed_sources = self._fixed_sources(domain_path, question)
 
         if step_sources:
+            # Все чанки всех файлов шага, в порядке имён файлов и chunk_index
+            # (файл шага может быть длиннее CHUNK_SIZE).
             results = db.similarity_search_with_relevance_scores(
                 query=question,
-                k=min(len(step_sources), total),
+                k=total,
                 filter={"source": {"$in": step_sources}},
             )
             order = {src: i for i, src in enumerate(step_sources)}
             results.sort(
-                key=lambda item: order.get(item[0].metadata.get("source", ""), 10**6)
+                key=lambda item: (
+                    order.get(item[0].metadata.get("source", ""), 10**6),
+                    item[0].metadata.get("chunk_index", 0),
+                )
             )
         elif fixed_sources:
+            # Детерминированные файлы (00-plan.md, 00-about*.md, 00-diagnostics.md,
+            # 00-research.md и т.п.) возвращаются ПОЛНОСТЬЮ, даже если файл
+            # разбит на несколько чанков: в порядке исходных файлов и chunk_index.
             results = db.similarity_search_with_relevance_scores(
                 query=question,
-                k=min(len(fixed_sources), total),
+                k=total,
                 filter={"source": {"$in": fixed_sources}},
+            )
+            order = {src: i for i, src in enumerate(fixed_sources)}
+            results.sort(
+                key=lambda item: (
+                    order.get(item[0].metadata.get("source", ""), 10**6),
+                    item[0].metadata.get("chunk_index", 0),
+                )
             )
         else:
             k = max(1, min(k, total))
