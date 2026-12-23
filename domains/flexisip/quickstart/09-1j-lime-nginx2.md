@@ -1,7 +1,7 @@
 Шаг 9: LIME — nginx vhost (2/5)
 
 ```bash
-sudo tee -a /etc/nginx/sites-available/lime-<domain>.conf >/dev/null <<EOF
+sudo tee -a /etc/nginx/sites-available/lime-<domain>.conf >/dev/null <<'EOF'
 server {
     listen 443 ssl;
     listen [::]:443 ssl;

@@ -1,7 +1,7 @@
 Шаг 9: LIME — nginx vhost (3/5)
 
 ```bash
-sudo tee -a /etc/nginx/sites-available/lime-<domain>.conf >/dev/null <<EOF
+sudo tee -a /etc/nginx/sites-available/lime-<domain>.conf >/dev/null <<'EOF'
     root /var/www/xmobile-lime;
     index lime-server.php;
     access_log /var/log/nginx/lime.access.log;
