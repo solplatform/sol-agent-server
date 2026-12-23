@@ -3,12 +3,13 @@
 ```bash
 sudo tee /etc/systemd/system/flexisip-fetch-firebase.service >/dev/null <<'EOF'
 [Unit]
-Description=Fetch FCM service account into tmpfs
-After=network-online.target xmobile-admin.service
-Wants=network-online.target
+Description=Fetch FCM key into tmpfs
+After=network-online.target xmobile-admin.service docker.service
+Wants=network-online.target xmobile-admin.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+TimeoutStartSec=300
 ExecStart=/usr/local/sbin/fetch-firebase-key.sh
 [Install]
 WantedBy=multi-user.target
@@ -16,5 +17,3 @@ EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now flexisip-fetch-firebase.service
 ```
-
-После reboot ключ восстанавливается до старта Flexisip.
