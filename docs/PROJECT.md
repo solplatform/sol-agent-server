@@ -138,7 +138,7 @@ GET /api/domains
 
 ```
 domains/{name}/
-├── 00-plan.md           # План установщика: N шагов + checkCommand (≤600 chars, один chunk для k=1)
+├── 00-plan.md           # План установщика: N шагов + checkCommand (любой размер: все чанки возвращаются по порядку)
 ├── quickstart.md        # Человекочитаемый индекс шагов (ссылки)
 ├── quickstart/          # RAG-ориентированные файлы: каждый ≤600 chars, первая строка «Шаг N…»
 │   ├── 01-prepare.md … 08-verify.md   # index-файлы шагов
@@ -150,7 +150,7 @@ domains/{name}/
 └── README.md            # Описание домена (опционально)
 ```
 
-Трёхслойная структура (plan / quickstart / reference), RAG-контракт (≤600 символов,
+Трёхслойная структура (plan / quickstart / reference), RAG-контракт (quickstart ≤600 символов; 00-*.md без лимита,
 `Шаг N` в первой строке) и валидатор `scripts/check_domain_docs.py` описаны в
 [domains/README.md](../domains/README.md).
 

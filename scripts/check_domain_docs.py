@@ -5,10 +5,10 @@
 - отсутствие NUL-байтов в markdown-файлах;
 - отсутствие битых локальных ссылок `[...](path.md)`;
 - каждый файл `domains/<name>/quickstart/*.md`:
-    * ≤ 600 символов (иначе сплиттер разобьёт его на несколько чанков);
+    * ≤ 600 символов (один чанк на файл, чтобы каждый чанк начинался с `Шаг N`);
     * первая непустая строка начинается с `Шаг N:` (или `# Шаг N:`);
 - `domains/<name>/00-plan.md`:
-    * ≤ 600 символов (один chunk для k=1);
+    * без лимита размера: RAG возвращает все чанки файла целиком по порядку (chunk_index);
     * шаги пронумерованы последовательно 1..N;
     * число шагов совпадает с числом index-файлов `quickstart/NN-*.md`.
 
@@ -68,11 +68,9 @@ def check_domain(domain_dir: Path) -> list[str]:
     qs_dir = domain_dir / "quickstart"
     plan = domain_dir / "00-plan.md"
 
-    # Все 00-*.md (план, about/welcome) должны помещаться в один chunk
-    for meta in sorted(domain_dir.glob("00-*.md")):
-        text = texts.get(meta) or meta.read_text(encoding="utf-8")
-        if len(text) > MAX_CHARS:
-            errors.append(f"{meta}: {len(text)} chars > {MAX_CHARS} (must fit one chunk)")
+    # 00-*.md (план, about, diagnostics, research) могут быть любого размера:
+    # RAG возвращает все чанки файла в порядке chunk_index (app/rag/engine.py),
+    # поэтому лимит «один чанк = 600 символов» на них не распространяется.
 
     if plan.exists():
         text = texts.get(plan) or plan.read_text(encoding="utf-8")
