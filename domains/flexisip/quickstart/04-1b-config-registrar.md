@@ -19,3 +19,5 @@ enable-gruu=true
 unique-id-parameters=+sip.instance
 EOF
 ```
+
+`max-expires=31536000` (год) — только с персистентным Redis (шаг 3): иначе рестарт теряет bindings, а клиент не перерегистрируется год.

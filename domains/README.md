@@ -109,7 +109,7 @@ Expected response:
 
 ## Real Example — Flexisip
 
-The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **72 markdown files**: 61 quickstart files (8 steps + split substeps) and 11 domain-level/reference/KB files.
+The `domains/flexisip/` directory is the production domain for the Flexisip project (SIP/IM exchange node). It contains **101 markdown files**: 78 quickstart files (9 steps + split substeps) and 23 domain-level/reference/KB files.
 
 ### Three-Layer Structure
 
@@ -163,6 +163,7 @@ The `01-prepare.md` … `08-verify.md` are **index files** with links to split s
 | 6 | `06-xmobile-admin.md` | `06-1-build.md`, `06-2-config.md`, `06-3-systemd.md`, `06-3b-admin-user.md`, `06-4-check.md`, `06-5-checkcommand.md`, `06-1-geo.md` | xmobile-admin + Geo БД (6.1) + root admin `admin` (6.2) |
 | 7 | `07-push.md` | `07-1-getkey.md`, `07-2-config.md`, `07-3-check.md`, `07-4-checkcommand.md` | Push (FCM) |
 | 8 | `08-verify.md` | `08-1-dns.md`, `08-2-ports.md`, `08-3-checklist.md`, `08-4-next.md`, `08-5-checkcommand.md`, `08-6-client-app.md` | DNS, проверка портов, клиент XMobile (Android) |
+| 9 | `09-chat.md` | `09-1-chat.md`, `09-2-checkcommand.md`, `09-3-note.md`, `09-4-crossdomain.md`, `09-5-focus-redis.md` | Chat: Conference (группы, Встречи) + LIME (E2E) |
 
 ### Flexisip Domain Tree
 

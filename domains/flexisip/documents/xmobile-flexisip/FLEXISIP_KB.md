@@ -63,7 +63,8 @@ filter=request.method == 'REGISTER'   # lab: INVITE/MESSAGE без digest
 
 ### 3.2. Registrar
 
-- Backend: **Redis** (локальный на каждом узле). MySQL для contacts **не** поддерживается.
+- Backend: **Redis** (локальный на каждом узле), **только 127.0.0.1**. MySQL для contacts **не** поддерживается.
+- **Персистентность обязательна:** named volume + AOF. В Redis — bindings `fs:<user>@<domain>` и `fs:conference-focus@<domain>`; без volume рестарт/пересоздание контейнера теряет всё (входящие и группы → 404), а при `max-expires=год` клиенты не перерегистрируются до открытия приложения. Пароль Redis Flexisip 2.6 не поддерживает → порт наружу не публиковать (`-p 127.0.0.1:6379:6379`).
 - `max-expires=31536000` (1 год) — иначе binding протухает за час → 404 на входящих.
 - `max-contacts-by-aor=1`
 - `enable-gruu=true` + `unique-id-parameters=+sip.instance` — **обязательно** для FlexisipChat.
@@ -269,6 +270,7 @@ docker logs <flexisip> 2>&1 | grep -E 'makePushNotification|PNR|110 Push|fork-la
 | Push sent, нет звонка | `fork-late=false` → включить; иначе клиент не успел REGISTER |
 | REGISTER без pn-prid | клиент: FCM token, domain в `push.compatibleDomains`, не backup-режим |
 | 404 при живом аккаунте | в живом `flexisip.conf` `max-expires` уехал на час → вернуть год, restart, проверить TTL в Redis |
+| После рестарта Redis нет `fs:<user>@<domain>` | Redis без volume/AOF → bindings потеряны; volume + AOF, клиент перерегистрируется при открытии приложения |
 | FirebaseV1 / auth errors | `google-auth`, права на JSON, верный project number |
 
 Push будит и **INVITE**, и **SIP MESSAGE** (Basic IM). Группы/LIME используют тот же механизм + conference wake-патч.
@@ -302,6 +304,8 @@ Push будит и **INVITE**, и **SIP MESSAGE** (Basic IM). Группы/LIME 
 redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
 # если больше — DEL ключей focus по доменам узла и restart conference
 ```
+
+**Focus регистрируется один раз при старте conference-контейнера** (expire ~68 лет, сам не перерегистрируется). Если Redis потерял данные (нет volume/AOF, рестарт, `FLUSHALL`) — `MESSAGE`/`SUBSCRIBE` на `conference-focus@<domain>` → `404 Not Found` (`No contact found`), в клиенте `Unable to send chat message … subscription … errored out` / `NotDelivered` (1:1 при живом binding работает). Лечение: `docker restart xmobile-flexisip-conference`, проверить `HLEN` = 1; профилактика — персистентный Redis (volume + AOF).
 
 `conference-factory-uris` / `conference-focus-uris` должны перечислять **все** домены, которые обслуживает узел.
 
@@ -429,6 +433,9 @@ curl -fsS "https://<catalog-host>/v1/resolve?domain=<domain>"
 # Registrar binding
 redis-cli ttl "fs:<user>@<domain>"                    # ожидается порядок года
 redis-cli HLEN "fs:conference-focus@<domain>"         # == 1
+redis-cli info persistence | grep aof_enabled         # 1 — персистентность есть
+docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis  # xmobile-redis-data:/data
+ss -tlnp | grep 6379                                  # только 127.0.0.1
 
 # Push / fork-late
 docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|fork-late' | tail
@@ -465,6 +472,8 @@ curl -sk --http1.1 --resolve <domain>:443:<node-ip> -o /dev/null -w '%{http_code
 | 16 | Мусорный PSTN/scanner INVITE на lab | Резать на firewall/PBX, не whitelist доменов на Flexisip |
 | 17 | Образ conference без libvpx | Нет VP8 → A/V рвётся |
 | 18 | ICE на conference focus | Не завершается с NAT-клиентами → патч no-ICE |
+| 19 | Redis без volume/AOF | Рестарт/пересоздание → пропали bindings и `fs:conference-focus` → 404 на входящие/группу; volume + AOF |
+| 20 | Redis `-p 6379:6379` наружу | Redis без пароля → RCE/майнер; только `-p 127.0.0.1:6379:6379` |
 
 ### Версии (ориентир lab)
 

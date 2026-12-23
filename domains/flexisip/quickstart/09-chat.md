@@ -8,3 +8,4 @@
 - [09-2: checkCommand (installer)](09-2-checkcommand.md)
 - [09-3: Заметки и грабли](09-3-note.md)
 - [09-4: Междоменный чат — проверка](09-4-crossdomain.md)
+- [09-5: Focus в Redis и восстановление](09-5-focus-redis.md)

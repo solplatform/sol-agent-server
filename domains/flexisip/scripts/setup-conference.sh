@@ -88,4 +88,7 @@ if [ "$count" != 1 ]; then
   echo "Conference focus binding count is ${count}, expected 1" >&2
   exit 1
 fi
+if ! docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis 2>/dev/null | grep -q ':/data'; then
+  echo "WARNING: xmobile-redis has no /data volume — the focus binding will be lost on Redis restart; recreate Redis with volume+AOF (quickstart/03-1-run.md)" >&2
+fi
 echo "OK: conference ${DOMAIN} (port 6064, focus bindings=1, VP8 image 1.2)"
