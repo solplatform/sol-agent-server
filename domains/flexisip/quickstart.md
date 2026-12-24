@@ -9,7 +9,8 @@
 | # | Шаг | Файл |
 |---|-----|------|
 | 1 | Подготовка сервера (Docker, пакеты) | [01-prepare.md](quickstart/01-prepare.md) |
-| 1.1 | Go (для сборки xmobile-admin) | [01-1-go.md](quickstart/01-1-go.md) |
+| 1.1 | Docker (репозиторий и установка) | [01-1-docker-all.md](quickstart/01-1-docker-all.md) |
+| 1.2 | Go (для сборки xmobile-admin) | [01-2-go.md](quickstart/01-2-go.md) |
 | 2 | MySQL — БД и пользователи | [02-mysql.md](quickstart/02-mysql.md) |
 | 3 | Redis (Registrar) | [03-redis.md](quickstart/03-redis.md) |
 | 4 | Flexisip proxy | [04-flexisip.md](quickstart/04-flexisip.md) |
