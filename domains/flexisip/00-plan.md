@@ -1,5 +1,5 @@
 # Flex
-1. Docker|`command -v docker`
+1. Docker|`command -v docker && docker compose version && command -v go && command -v php && command -v mysql && command -v redis-cli && /usr/sbin/nginx -v`
 2. DB|`sudo mysql -Nse 'SELECT 1 FROM accounts' xmobile_sip`
 3. Redis|`redis-cli ping&&redis-cli info persistence|grep -q aof_enabled:1`
 4. Flex|`sudo docker top xmobile-flexisip`
