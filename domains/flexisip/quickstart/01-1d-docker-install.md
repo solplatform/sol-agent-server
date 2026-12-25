@@ -1,4 +1,4 @@
-Шаг 1.1c: Docker — установка пакетов
+Шаг 1.1d: Docker — установка пакетов
 
 ```bash
 sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin nginx php-fpm python3-pip git curl unzip redis-tools
