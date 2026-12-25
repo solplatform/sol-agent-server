@@ -1094,11 +1094,10 @@ aliases=<domain> <public-ip> localhost
 `transports=sip:* sips:*` **не использовать**: wildcard делает `Agent::isUs()` истинным для любого адреса → `482 Loop Detected` при пересылке во внешний домен.
 Отдельных секций `[module::Transports::...]` и параметра `tls-required` в 2.6 нет.
 
-Запуск контейнера — как в `quickstart/04-2-run.md`, с томом `/etc/flexisip/tls`, `/dev/shm` и pinned catalog hosts (`--add-host solsip.com:195.46.191.38 --add-host <sip-domain>:195.46.191.38`):
+Запуск контейнера — как в `quickstart/04-2-run.md`, с томом `/etc/flexisip/tls` и `/dev/shm`:
 
 ```bash
 docker run -d --name xmobile-flexisip --restart unless-stopped --network host \
-  --add-host solsip.com:195.46.191.38 --add-host <sip-domain>:195.46.191.38 \
   -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
   -v /etc/flexisip/tls:/etc/flexisip/tls:ro -v /dev/shm:/dev/shm:ro \
   etnperlong/flexisip:latest
