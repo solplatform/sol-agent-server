@@ -9,7 +9,7 @@
 | # | Шаг | Файл |
 |---|-----|------|
 | 1 | Подготовка сервера (Docker, пакеты) | [01-prepare.md](quickstart/01-prepare.md) |
-| 1.1 | Docker (Debian 11) | [01-1a](quickstart/01-1a-docker-key.md), [01-1b](quickstart/01-1b-docker-repo.md), [01-1c](quickstart/01-1c-docker-install.md) |
+| 1.1 | Docker (Debian 11) | [01-1a](quickstart/01-1a-docker-eol.md), [01-1b](quickstart/01-1b-docker-key.md), [01-1c](quickstart/01-1c-docker-repo.md), [01-1d](quickstart/01-1d-docker-install.md) |
 | 1.2 | Go (для сборки xmobile-admin) | [01-2-go.md](quickstart/01-2-go.md) |
 | 2 | MySQL — БД и пользователи | [02-mysql.md](quickstart/02-mysql.md) |
 | 3 | Redis (Registrar) | [03-redis.md](quickstart/03-redis.md) |

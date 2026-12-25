@@ -1,4 +1,4 @@
-Шаг 1.1b: Docker — APT-репозиторий (Debian 11, bullseye)
+Шаг 1.1c: Docker — APT-репозиторий (Debian 11, bullseye)
 
 ```bash
 sudo tee /etc/apt/sources.list.d/docker.list >/dev/null <<'DEOF'
