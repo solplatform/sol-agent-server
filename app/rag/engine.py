@@ -31,6 +31,10 @@ CHUNK_OVERLAP = 150
 COLLECTION_METADATA = {"hnsw:space": "cosine"}
 # "commands for step 12: ..." / "шаг 3 ..."
 STEP_QUERY_RE = re.compile(r"(?:step|шаг)\s*(\d+)", re.IGNORECASE)
+# Запрос установщика SolAgent: "shell commands 01- quickstart Docker"
+INSTALLER_STEP_QUERY_RE = re.compile(
+    r"(?:shell\s+commands|quickstart)\s+(\d{2})-", re.IGNORECASE
+)
 # Запрос команд удаления шага: "uninstall/remove/удалить ... step N"
 UNINSTALL_QUERY_RE = re.compile(r"(?:uninstall|remove|удал\w*)", re.IGNORECASE)
 # Детерминированные спец-запросы установщика/клиента: фиксированные файлы.
@@ -315,7 +319,7 @@ class RAGEngine:
         fixed_sources: list[str] = []
         settings = get_settings()
         if settings.RAG_STEP_EXPANSION:
-            match = STEP_QUERY_RE.search(question)
+            match = STEP_QUERY_RE.search(question) or INSTALLER_STEP_QUERY_RE.search(question)
             q_lower = question.lower()
             if match and ("command" in q_lower or "команд" in q_lower):
                 if UNINSTALL_QUERY_RE.search(question):
