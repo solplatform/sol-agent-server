@@ -1,7 +1,7 @@
 Шаг 8: checkCommand (installer)
 
 ```bash
-command -v ufw >/dev/null 2>&1 && sudo ufw status|grep -qw active && getent hosts <domain>
+[ -x /usr/sbin/ufw ] && sudo ufw status|grep -qw active && getent hosts <domain>
 ```
 
-Exit code 0 — UFW установлен и активен, A-запись `<domain>` резолвится. Если `ufw` ещё не установлен — проверка вернёт «не достигнуто» (не ошибку) и установщик поставит/настроит UFW и проверит порты.
+Exit code 0 — UFW установлен и активен, A-запись `<domain>` резолвится. `/usr/sbin` нет в PATH non-root SSH — проверяем файл (`-x`), а не `command -v`; если ufw нет — «не достигнуто» и установщик поставит UFW.
