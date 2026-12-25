@@ -1,7 +1,7 @@
 Шаг 8: checkCommand (installer)
 
 ```bash
-sudo ufw status|grep -qw active&&getent ahostsv4 <domain>
+command -v ufw >/dev/null 2>&1 && sudo ufw status|grep -qw active && getent hosts <domain>
 ```
 
-Exit code 0 — UFW активен, A-запись `<domain>` резолвится (домен обязателен для TLS); шаг можно пропустить. Иначе установщик настроит UFW и проверит порты/сервисы.
+Exit code 0 — UFW установлен и активен, A-запись `<domain>` резолвится. Если `ufw` ещё не установлен — проверка вернёт «не достигнуто» (не ошибку) и установщик поставит/настроит UFW и проверит порты.
