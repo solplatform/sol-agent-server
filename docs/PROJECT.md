@@ -129,6 +129,14 @@ GET /api/domains
   возвращаются ВСЕ split-файлы `quickstart/NN-<digit>*.md` (кроме `*checkcommand*`) в порядке
   имён файлов — клиентский `k=4` недостаточен для шагов из 5–11 файлов. Отключается
   `RAG_STEP_EXPANSION=false`.
+- **Детерминированные маршруты** (`_fixed_sources`, файл возвращается целиком, в порядке `chunk_index`,
+  без отсечения по score): `diagnostics`/`troubleshoot`/`не работает` → `00-diagnostics.md`;
+  `research`/аудит → `00-research.md`; `installation plan`/`план установки` → `00-plan.md`;
+  `about`/`overview` (+ `lang=xx` → `00-about.xx.md`) → `00-about.md`;
+  `client app`/приглашение → `quickstart/08-6-client-app.md`; проверка сервера → `quickstart/08-7-server-check.md`.
+  Отдельный маршрут для входа/пароля `admin` (`ADMIN_LOGIN_QUERY_RE`, проверяется раньше `diagnostics`):
+  возвращает `00-diagnostics.md` + `quickstart/06-3b-admin-user.md` (проверка строки `accounts`
+  и SQL-upsert пароля).
 
 ---
 
