@@ -324,3 +324,31 @@ curl -s -X POST http://127.0.0.1:8000/api/chat \
 `--api-url` (или env `SOLAGENT_API_URL`) задаёт адрес API (prod: `http://127.0.0.1:8002`).
 Если сервис недоступен — домен помечается FAILED, exit code 1; для офлайн-индексации
 используйте `--skip-verify`.
+
+### Цикл рестартов uvicorn (`address already in use`)
+
+**Статус:** Решено (процедура).
+
+**Симптом:** в `logs/app.log` каждые ~6 секунд пары `Запуск SolAgent` / `Остановка приложения`;
+`systemctl status solagent` (prod) или `systemctl --user status sol-agent.service` (dev) —
+`activating (auto-restart)`, счётчик рестартов растёт тысячами; в journal —
+`[Errno 98] error while attempting to bind on address ... address already in use`.
+
+**Причина:** порт (dev `:8000`, prod `:8002`) уже занят «осиротевшим»/ручным `uvicorn`
+(`./start-dev.sh`, `nohup uvicorn ...`), запущенным вне systemd, а юнит с `Restart=always`
+бесконечно пытается занять тот же порт. Живой процесс при этом отдаёт **старый код из памяти**
+(uvicorn не перечитывает Python на ходу) — новая БД + старый regex движка.
+
+**Проверка/фикс:**
+```bash
+ss -tlnp | grep -E ':8000|:8002'                  # кто держит порт
+systemctl --user status sol-agent.service         # dev: цикл рестартов?
+ps -o pid,lstart,cmd -p <pid>                     # «осиротевший» процесс
+kill <pid>                                        # systemd сразу займёт порт свежим кодом
+systemctl --user is-active sol-agent.service && curl -s http://127.0.0.1:8000/api/health
+```
+
+**Правило:** dev-бэкенд (`:8000`) живёт под user-юнитом `sol-agent.service`
+(`~/.config/systemd/user/sol-agent.service`), prod (`:8002`) — под systemd-юнитом
+`solagent.service` на сервере. Не запускать второй `uvicorn` на тот же порт; после правок
+`app/`/`engine.py` перезапускать юнит, а не плодить процессы.
