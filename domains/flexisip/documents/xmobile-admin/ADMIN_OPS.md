@@ -94,6 +94,8 @@ Flexisip на старте может запросить у Admin `GET /internal
 | Симптом | Куда смотреть |
 |---------|----------------|
 | Admin не стартует | `MYSQL_DSN`, доступность БД, порт 8092 занят, journal сервиса |
+| Вход `admin` → 401 `invalid credentials` («логин или пароль неверные») | нет строки `login='admin' AND domain='<domain>'` (`deleted_at IS NULL`) или `password` ≠ `MD5('admin:<domain>:<password>')`; пересоздать пароль SQL-upsert из `quickstart/06-3b-admin-user.md`, проверить `POST /v1/admin/login` |
+| Вход `admin` → 403 `not an admin` | `accounts.role != 'admin'` или `activated=0` → тот же SQL-upsert (`quickstart/06-3b-admin-user.md`) |
 | REGISTER 403 после смены пароля | `cache-expire` у Flexisip ≠ 0 |
 | 409 при создании абонента | квота ветки или `domain_account_limit` / каталог |
 | 503 create, пустой list | каталог недоступен (`domain_quota_check_failed`) |

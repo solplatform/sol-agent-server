@@ -37,6 +37,17 @@ INSTALLER_STEP_QUERY_RE = re.compile(
 )
 # Запрос команд удаления шага: "uninstall/remove/удалить ... step N"
 UNINSTALL_QUERY_RE = re.compile(r"(?:uninstall|remove|удал\w*)", re.IGNORECASE)
+# Вход/пароль администратора `admin` (xmobile-admin / клиент SolSIP):
+# "не могу зайти под admin, логин или пароль неверные", "reset admin password",
+# "вход админ". Возвращает диагностику входа + SQL-upsert пароля.
+ADMIN_LOGIN_QUERY_RE = re.compile(
+    r"(?:\badmin\b|\bадмин\w*)[^\n]{0,40}"
+    r"(?:login|log\s*in|sign\s*in|password|passwd|credential|"
+    r"логин\w*|парол\w*|вход\w*|войти|зайти|доступ\w*)"
+    r"|(?:login|log\s*in|password|passwd|логин\w*|парол\w*|вход\w*|войти|зайти)"
+    r"[^\n]{0,40}(?:\badmin\b|\bадмин\w*)",
+    re.IGNORECASE,
+)
 # Детерминированные спец-запросы установщика/клиента: фиксированные файлы.
 PLAN_QUERY_RE = re.compile(
     r"(?:installation\s+plan|план\s+установки|00-plan)", re.IGNORECASE
@@ -265,7 +276,20 @@ class RAGEngine:
         ]
 
     def _fixed_sources(self, domain_path: Path, question: str) -> list[str]:
-        """Детерминированные источники для plan/about/client/research/diagnostics."""
+        """Детерминированные источники для plan/about/client/research/diagnostics/admin-login."""
+        if ADMIN_LOGIN_QUERY_RE.search(question):
+            # Симптом/сброс пароля admin: карта диагностики (проверки) +
+            # канонический SQL-upsert пароля (шаг 6). Проверяется раньше
+            # DIAGNOSTICS: запрос вида "diagnostics troubleshooting admin login"
+            # должен вернуть оба файла, а не только 00-diagnostics.md.
+            admin_sources: list[str] = []
+            if (domain_path / "00-diagnostics.md").exists():
+                admin_sources.append("00-diagnostics.md")
+            admin_step = domain_path / "quickstart" / "06-3b-admin-user.md"
+            if admin_step.exists():
+                admin_sources.append("quickstart/06-3b-admin-user.md")
+            if admin_sources:
+                return admin_sources
         if DIAGNOSTICS_QUERY_RE.search(question):
             if (domain_path / "00-diagnostics.md").exists():
                 return ["00-diagnostics.md"]
