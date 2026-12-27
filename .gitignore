@@ -24,5 +24,3 @@ domains/*/logs/
 
 domains/*/chroma_db.tmp/
 
-# Internal docs (not for public repo)
-docs/PUBLISH.md
