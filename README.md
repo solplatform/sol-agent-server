@@ -1,5 +1,8 @@
 # SolAgent
 
+- 🌐 [solplatform.github.io](https://solplatform.github.io)
+- 📄 [About](https://solplatform.github.io/about.html)
+
 A Python FastAPI project for multi-domain knowledge base management (retrieval-only RAG:
 no LLM calls on the backend — the client generates answers via its own LLM).
 
