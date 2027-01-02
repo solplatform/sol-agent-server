@@ -1,4 +1,4 @@
-Шаг 9: LIME — база данных MySQL
+Step 9: LIME — MySQL database
 
 ```bash
 sudo mysql <<'SQL'

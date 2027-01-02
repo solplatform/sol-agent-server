@@ -1,8 +1,8 @@
-# Шаг 4: Flexisip proxy
+# Step 4: Flexisip proxy
 
-Шаг 4 из 9.
+Step 4 of 9.
 
-## Разделы
+## Sections
 
 - [04-1a: Auth](04-1a-config-auth.md)
 - [04-1a1: Auth SQL](04-1a1-auth-sql.md)
@@ -12,8 +12,8 @@
 - [04-1e: TLS conf](04-1e-tls-flexisip-config.md)
 - [04-1f: Forward](04-1f-forward.md)
 - [04-1g: RegEvent](04-1g-regevent-module.md)
-- [04-2: Контейнер](04-2-run.md)
+- [04-2: Container](04-2-run.md)
 - [04-2b: Regevent](04-2b-run-regevent.md)
-- [04-3a: Проверка](04-3a-check.md)
+- [04-3a: Check](04-3a-check.md)
 - [04-3b: Note](04-3b-check-note.md)
 - [04-4: checkCommand](04-4-checkcommand.md)

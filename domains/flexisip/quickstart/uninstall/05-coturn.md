@@ -1,4 +1,4 @@
-Шаг 5: Удаление — Coturn
+Step 5: Uninstall — Coturn
 
 ```bash
 sudo systemctl disable --now coturn 2>/dev/null || true

@@ -1,4 +1,4 @@
-Шаг 7: Зависимость google-auth
+Step 7: google-auth dependency
 
 ```bash
 sudo apt-get update

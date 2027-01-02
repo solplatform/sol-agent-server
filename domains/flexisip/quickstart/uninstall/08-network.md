@@ -1,4 +1,4 @@
-Шаг 8: Удаление — firewall
+Step 8: Uninstall — firewall
 
 ```bash
 sudo ufw --force disable 2>/dev/null || true

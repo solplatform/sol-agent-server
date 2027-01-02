@@ -1,4 +1,4 @@
-Шаг 6: Systemd unit
+Step 6: Systemd unit
 
 ```bash
 sudo tee /etc/systemd/system/xmobile-admin.service >/dev/null <<'EOF'

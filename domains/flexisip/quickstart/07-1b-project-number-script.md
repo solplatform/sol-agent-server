@@ -1,4 +1,4 @@
-Шаг 7: project_number
+Step 7: project_number
 ```bash
 sudo tee /tmp/fb-project-number.py >/dev/null <<'PY'
 import json,urllib.request as u

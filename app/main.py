@@ -13,9 +13,9 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info(f"Запуск {settings.APP_NAME}")
+    logger.info(f"Starting {settings.APP_NAME}")
     yield
-    logger.info("Остановка приложения")
+    logger.info("Stopping application")
 
 
 app = FastAPI(

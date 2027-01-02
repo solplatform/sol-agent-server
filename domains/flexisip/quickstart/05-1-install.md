@@ -1,4 +1,4 @@
-Шаг 5: Установка
+Step 5: Installation
 
 ```bash
 sudo apt install -y coturn

@@ -1,6 +1,6 @@
-Шаг 4: Auth (SOCI SQL + флаги)
+Step 4: Auth (SOCI SQL + flags)
 
-Дописать в секцию `[module::Authentication]`:
+Append to the `[module::Authentication]` section:
 
 ```bash
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
@@ -11,4 +11,4 @@ no-403=false
 EOF
 ```
 
-`realm=` пустой → Digest realm = From-domain; `cache-expire=0` — пароль из Admin действует сразу.
+`realm=` empty → Digest realm = From-domain; `cache-expire=0` — password from Admin takes effect immediately.

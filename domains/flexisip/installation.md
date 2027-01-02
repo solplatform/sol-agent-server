@@ -1,130 +1,146 @@
 # XMobile exchange node — installation
 
-Полная установка **обменника**: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), flexisip-conference (группы + A/V), LIME (E2E), HTTP file-transfer, xmobile-admin (абоненты/квоты/geo).
+Full installation of **exchange node**: Flexisip (SIP/IM), Redis registrar, Coturn, MediaRelay, Push (FCM), flexisip-conference (groups + A/V), LIME (E2E), HTTP file-transfer, xmobile-admin (subscribers/quota/geo).
 
-Целевая среда продукта: **VPS/хостинг с публичным IP**. Узел за домашним NAT/DMZ — только lab; отличия отмечены отдельно.
+Target product environment: **VPS/hosting with public IP**. Node behind home NAT/DMZ — lab only; differences noted separately.
 
-Связанные KB: `FLEXISIP_KB.md`, `ADMIN_MODEL.md`, `ADMIN_API.md`, `ADMIN_GEO.md`, `ADMIN_OPS.md`.
-
----
-
-## 1. Что должно получиться
-
-На одном обменнике (минимум):
-
-| Компонент | Назначение |
-|-----------|------------|
-| Flexisip proxy | REGISTER, INVITE, MESSAGE, federation hooks |
-| Redis | Registrar bindings (+ push metadata) |
-| MySQL/MariaDB `xmobile_sip` | Аккаунты, HA1, дерево админов |
-| xmobile-admin `:8092` | CRUD абонентов, квоты, **Sypex Geo** (IP→город для рекламы) |
-| Coturn | STUN/TURN UDP 3478 + relay |
-| MediaRelay (в Flexisip) | SDP masquerading / RTP relay |
-| Push module | FCM HTTP v1 |
-| flexisip-conference | Групповые чаты, factory/focus, A/V |
-| RegEvent | RFC 3680 для междоменного FlexisipChat |
-| lime-server (HTTPS) | X3DH keys, E2E IM |
-| HTTP file-transfer | Вложения в чатах (digest, лимит 50 МБ) |
-| Каталог DNS | Resolve IP, `lime_server_url`, `turn_enabled`, `max_accounts` — **артефакт, сейчас не требуется** |
-
-Клиент ходит на **имя домена** (identity); TCP dial — на `primary_external_ip` из каталога. Identity ≠ route.
+Related KB: `FLEXISIP_KB.md`, `ADMIN_MODEL.md`, `ADMIN_API.md`, `ADMIN_GEO.md`, `ADMIN_OPS.md`.
 
 ---
 
-## 2. Quick start
+## 1. What should be achieved
 
-Полный пошаговый план установки вынесен в отдельный файл: [quickstart.md](quickstart.md).
+On one exchange node (minimum):
+
+| Component | Purpose |
+
+| Flexisip | SIP/IM proxy + registrar + router + LIME + conference |
+
+| Redis | Registrar bindings (contacts, conference focus) |
+
+| MySQL/MariaDB `xmobile_sip` | Accounts, HA1, admin tree |
+
+| xmobile-admin `:8092` | Subscriber CRUD, quotas, **Sypex Geo** (IP→city for ads) |
+
+| MediaRelay (in Flexisip) | SDP masquerading / RTP relay |
+
+| Coturn | STUN/TURN for NAT traversal |
+
+| flexisip-conference | Group chats, factory/focus, A/V |
+
+| RegEvent | RFC 3680 for inter-domain FlexisipChat |
+
+| Push (FCM) | Wake clients for calls and messages |
+
+| HTTP file-transfer | Chat attachments (digest, 50 MB limit) |
+
+| Catalog DNS | Resolve IP, `lime_server_url`, `turn_enabled`, `max_accounts` — **artifact, not needed now** |
+
+Client goes to **domain name** (identity); TCP dial — to `primary_external_ip` from catalog. Identity ≠ route.
 
 ---
 
-## 3. Требования
+## 2. References
 
-### 3.1. Сервер
+Full step-by-step installation plan moved to separate file: [quickstart.md](quickstart.md).
+
+---
+
+## 3. Requirements
+
+### 3.1. Server
 
 - Linux **amd64**
-- Публичный маршрутизируемый IPv4 (VPS) **или** lab: WAN + DNAT/DMZ на хост
-- Docker (Flexisip, Redis, Coturn, conference — типичный путь lab/prod-образов)
-- MySQL/MariaDB (host или контейнер)
-- nginx + PHP-FPM (LIME + file-transfer)
-- systemd
-- Go 1.26+ (для сборки xmobile-admin)
-- Python3 + `google-auth` (OAuth FCM v1 на хосте Flexisip)
+- Public routable IPv4 (VPS) **or** lab: WAN + DNAT/DMZ to host
+- Docker (Flexisip, Redis, Coturn, conference — typical path for lab/prod images)
+- MySQL/MariaDB (host or container)
+- Go 1.26+ (for building xmobile-admin)
+- Python3 + `google-auth` (OAuth FCM v1 on Flexisip host)
 
-### 3.2. Порты (firewall / DNAT)
+### 3.2. Ports (firewall / DNAT)
 
-| Протокол | Порт | Сервис |
-|----------|------|--------|
-| TCP | 5060 | SIP |
-| TLS | 5061 | SIPS |
-| UDP | 3478 | STUN/TURN |
-| UDP | 49152–49252 | Coturn relay (расширяемо) |
-| UDP | 10000–20000 | MediaRelay |
-| TCP | 8092 | xmobile-admin |
-| TCP 443 | HTTPS | LIME + file-transfer на identity-domain |
-| localhost TCP | 6064 | conference (не снаружи) |
-| localhost TCP | 6065 | RegEvent (не снаружи) |
-| localhost TCP | 6379 | Redis registrar (**только 127.0.0.1**, наружу не открывать) |
+| Protocol | Port | Service |
 
-### 3.3. Домен и каталог
+| TCP 5060 | SIP | Flexisip registrar/proxy (TCP) |
 
-> **Каталог DNS — артефакт:** в текущем сценарии не настраивается и не используется. Достаточно A-записи identity-домена `<domain>` → IPv4 сервера (нужна для TLS-сертификата Certbot и входа клиента). В параметре `<public-ip>` допустимы IPv4 или домен (например, `sip.solplatform.pro`) — домен обязателен для SSL/TLS.
+| TCP 5061 | SIPS | Flexisip TLS (SIPS) |
 
-- Домен(ы) identity заведены в каталоге (`ours:true`, `active:true`).
-- В resolve должны быть (по мере готовности): `primary_external_ip`, `turn_enabled=true`, `lime_server_url`, при необходимости `admin_api_url` (пусто → клиент сам `https://{domain}:8092`).
-- `max_accounts` — лицензионный потолок; Admin читает его через account-quota API каталога.
+| UDP 3478 | STUN/TURN | Coturn |
 
-### 3.4. Секреты (заранее)
+| UDP | 49152–49252 | Coturn relay (expandable) |
 
-- Root/пароли MySQL; пользователь `flexisip` (SELECT only) и app-user Admin.
-- Firebase project: `google-services.json` в клиенте; service account JSON для сервера.
-- TLS: leaf с **DNS SAN = domain** (каталожный CA для псевдо-доменов или LE для «настоящих» — по политике узла). IP в сертификат **не** писать.
+| TCP 443 | HTTPS | LIME + file-transfer on identity-domain |
 
----
+| localhost TCP | 6064 | conference (not external) |
 
-## 4. Порядок работ (рекомендуемый)
+| localhost TCP | 6065 | RegEvent (not external) |
 
-1. MySQL: схема `xmobile_sip` + пользователи  
-2. Каталог: домен, IP, флаги  
-3. TLS cert/key на узел  
-4. Redis + Flexisip proxy (SOCI auth, Registrar, Router `fork-late`, MediaRelay)  
-5. Coturn  
-6. xmobile-admin + geo DB  
-7. Push (FCM) + `cache-expire=0`  
-8. RegEvent + conference  
-9. LIME HTTPS  
-10. File-transfer  
-11. Каталог: `lime_server_url`, `turn_enabled`  
-12. E2E-проверки  
+| localhost TCP | 6379 | Redis registrar (**only 127.0.0.1**, do not open outward) |
 
-Не включать `fallback-route` и domain-whitelist на INVITE. Cross-domain звонки маршрутизирует клиент по каталогу.
+### 3.3. Domain and catalog
+
+> **Catalog DNS — artifact:** in current scenario not configured or used. Only A-record for identity-domain `<domain>` → server IPv4 needed (needed for Certbot TLS certificate and client login). Parameter `<public-ip>` accepts IPv4 or domain (e.g. `sip.solplatform.pro`) — domain required for SSL/TLS.
+
+- Domain(s) identity registered in catalog (`ours:true`, `active:true`).
+- Resolve must have (as ready): `primary_external_ip`, `turn_enabled=true`, `lime_server_url`, if needed `admin_api_url` (empty → client self `https://{domain}:8092`).
+- `max_accounts` — license ceiling; Admin reads it via catalog account-quota API.
+
+### 3.4. Secrets (in advance)
+
+- Root/passwords MySQL; user `flexisip` (SELECT only) and app-user Admin.
+- Firebase project: `google-services.json` in client; service account JSON for server.
+- TLS: leaf with **DNS SAN = domain** (catalog CA for pseudo-domains or LE for "real" — per node policy). Do **not** write IP in certificate.
 
 ---
 
-## 5. MySQL — абоненты
+## 4. Work order (recommended)
 
-### 5.1. Схема
+1. MySQL: schema `xmobile_sip` + users  
+2. Catalog: domain, IP, flags  
+3. TLS cert/key to node  
+4. Coturn: config + run  
+5. Redis: run with persistence  
+6. Flexisip: config + run + regevent  
+7. Conference: build + run  
+8. LIME: config + nginx  
+9. File-transfer: config + nginx  
+10. xmobile-admin: build + run + seed admin  
+11. Catalog: `lime_server_url`, `turn_enabled`  
+12. E2E checks
 
-БД `xmobile_sip` (utf8mb4). Таблицы:
+Do not enable `fallback-route` and domain-whitelist on INVITE. Cross-domain calls are routed by client via catalog.
 
-- **`accounts`** — `login`+`domain` unique; `password` (HA1/CLRTXT); `algorithm`; `role` subscriber|admin; `owner_id`; флаги `can_create_admins` / `can_grant_admin_create`; `subscriber_quota`; `comment`; `activated`; `deleted_at`
-- **`admin_sessions`** — token, account_id, expires_at
+---
 
-Полная семантика ролей/квот: `ADMIN_MODEL.md`.
+## 5. MySQL — subscribers
 
-### 5.2. Пользователи БД
+### 5.1. Schema
 
-| User | Права |
-|------|--------|
-| app (Admin) | DML на `xmobile_sip.*` |
-| `flexisip` | **только SELECT** на `accounts` |
+DB `xmobile_sip` (utf8mb4). Tables:
+
+- **`accounts`** — `login`+`domain` unique; `password` (HA1/CLRTXT); `algorithm`; `role` subscriber|admin; `owner_id`; flags `can_create_admins` / `can_grant_admin_create`; `subscriber_quota`; `comment`; `activated`; `deleted_at`
+
+- **`admin_sessions`** — `token` (PK), `account_id` (FK), `expires_at`
+
+Full semantics of roles/quotas: `ADMIN_MODEL.md`.
+
+### 5.2. DB users
+
+| User | Rights |
+
+| app (Admin) | DML on `xmobile_sip.*` |
+
+| `flexisip` | **SELECT only** on `accounts` |
 
 ### 5.3. Seed
 
-Первый root-admin xmobile-admin (`login='admin'`, `role='admin'`, `owner_id=NULL`, `can_create_admins=1`, `can_grant_admin_create=1`) создаётся SQL на шаге 6 (`quickstart/06-3b-admin-user.md`); пароль администратора xmobile-admin (`<admin-password>`, он же для входа в SolSIP) спрашивается у пользователя, в `accounts.password` пишется HA1 = `MD5('admin:<domain>:<password>')`.
-Тестовые subscriber создаются через Admin API после его запуска.
-HA1 для MD5: `MD5(login:domain:password)` — отдельно на каждый identity-domain (если один логин на нескольких доменах — несколько строк).
+First root-admin xmobile-admin (`login='admin'`, `role='admin'`, `owner_id=NULL`, `can_create_admins=1`, `can_grant_admin_create=1`) is created via SQL at step 6 (`quickstart/06-3b-admin-user.md`); xmobile-admin administrator password (`<admin-password>`, also for SolSIP login) is asked from user, in `accounts.password` written HA1 = `MD5('admin:<domain>:<password>')`.
 
-Lab-only строки с domain=IP/alias — не продуктовый путь; в проде domain = имя из каталога.
+Test subscribers are created via Admin API after it starts.
+
+HA1 for MD5: `MD5(login:domain:password)` — separately for each identity-domain (if one login on multiple domains — multiple rows).
+
+Lab-only rows with domain=IP/alias — not product path; in production domain = name from catalog.
 
 ---
 
@@ -142,16 +158,16 @@ soci-backend=mysql
 soci-connection-string=db=xmobile_sip user=flexisip password='…' host=… port=…
 soci-password-request=SELECT password, algorithm FROM accounts WHERE login = :id AND domain = :domain AND activated = 1 AND deleted_at IS NULL
 cache-expire=0
-# lab: digest только на REGISTER; prod-политика фильтров — отдельно
+# lab: digest only on REGISTER; prod filter policy — separate
 filter=request.method == 'REGISTER'
 available-algorithms=MD5
 disable-qop-auth=true
 no-403=false
 ```
 
-`auth-domains=<domain>` обязателен: без него Flexisip молча не обрабатывает REGISTER. `realm=` пустой → challenge = From-domain.
+`auth-domains=<domain>` required: without it Flexisip silently does not process REGISTER. `realm=` empty → challenge = From-domain.
 
-`cache-expire=0` обязателен: иначе смена пароля через Admin/self-service до ~30 мин выглядит «сломанной».
+`cache-expire=0` required: otherwise password change via Admin/self-service looks "broken" for up to ~30 min.
 
 ### 6.2. Registrar (Redis)
 
@@ -170,9 +186,9 @@ enable-gruu=true
 unique-id-parameters=+sip.instance
 ```
 
-**Персистентность Redis обязательна:** named volume + AOF (см. `quickstart/03-1-run.md`). В Redis лежат все bindings `fs:<user>@<domain>` и привязка `fs:conference-focus@<domain>`; при рестарте/пересоздании контейнера без volume они теряются — входящие и группы → 404, а из-за `max-expires=31536000` клиенты не перерегистрируются до открытия приложения. Flexisip 2.6 не поддерживает пароль к Redis (`redis-server-domain/port/timeout`) — поэтому порт публикуется только на `127.0.0.1`. Миграция существующего Redis — §10.5.
+**Redis persistence required:** named volume + AOF (see `quickstart/03-1-run.md`). Redis stores all bindings `fs:<user>@<domain>` and `fs:conference-focus@<domain>` binding; on container restart/recreate without volume they are lost — incoming and groups → 404, and due to `max-expires=31536000` clients do not re-register until opening the app. Flexisip 2.6 does not support Redis password (`redis-server-domain/port/timeout`) — so port published only on `127.0.0.1`. Migration of existing Redis — §10.5.
 
-В `[global]`: **стабильный** `unique-id` (16 hex). Иначе pub-GRUU пустой → conference 603 Decline.
+In `[global]`: **stable** `unique-id` (16 hex). Otherwise pub-GRUU empty → conference 603 Decline.
 
 ### 6.3. Router / Push-ready
 
@@ -196,10 +212,10 @@ fork-late=true
 parent-domain-fallback=false
 call-fork-timeout=45
 call-fork-current-branches-timeout=45
-# НЕ задавать fallback-route
+# Do NOT set fallback-route
 ```
 
-### 6.4. Forward (без domain whitelist)
+### 6.4. Forward (without domain whitelist)
 
 ```ini
 [module::Forward]
@@ -209,14 +225,14 @@ add-path=false
 filter=!(request.method == 'SUBSCRIBE' && request.uri.domain contains 'linphone.org')
 ```
 
-`routes-config-path` — только для `conference-focus` / `conference-factory` на чужие домены (имена доменов, не IP; адреса в `/etc/hosts` контейнеров из sync каталога).
+`routes-config-path` — only for `conference-focus` / `conference-factory` on foreign domains (domain names, not IP; addresses in container `/etc/hosts` from catalog sync).
 
 ### 6.5. MediaRelay
 
 ```ini
 [module::MediaRelay]
 enabled=false
-# MediaRelay 2.6: iptables/FLEXISIP и падения на fork; STUN/TURN — Coturn.
+# MediaRelay 2.6: iptables/FLEXISIP and crashes on fork; STUN/TURN — Coturn.
 ```
 
 ### 6.6. RegEvent / regevent
@@ -228,7 +244,7 @@ filter=request.uri.domain in '<domain>'
 regevent-server=sip:127.0.0.1:6065;transport=tcp
 ```
 
-Отдельный контейнер `xmobile-flexisip-regevent` (`etnperlong/flexisip:latest --server regevent -c /usr/local/etc/flexisip/flexisip.conf`) слушает `:6065`; он отвечает на `SUBSCRIBE event:reg` (антиспам PLACEHOLDER_PROD_SERVER проверяет регистрацию вызывающего). Без него антиспам вернёт `403 Caller not registered`.
+Separate container `xmobile-flexisip-regevent` (`etnperlong/flexisip:latest --server regevent -c /usr/local/etc/flexisip/flexisip.conf`) listens on `:6065`; it responds to `SUBSCRIBE event:reg` (anti-spam checks caller registration). Without it anti-spam returns `403 Caller not registered`.
 
 ### 6.7. Transports / TLS
 
@@ -238,56 +254,59 @@ transports=sip:<domain>:5060;transport=tcp;maddr=* sips:<domain>:5061;maddr=*;tl
 aliases=<domain> <public-ip> localhost
 ```
 
-**Не использовать `transports=sip:* sips:*`**: wildcard делает `Agent::isUs(dest)` истинным для любого адреса, и `module::Forward` отвечает `482 Loop Detected` на cross-domain запросы.
-SIPS на 5061; для TCP на 5060 явно `transport=tcp` (голый `sip:…:5060` открывает UDP+TCP и на 2.6 ломал fork).
-Path/Record-Route advertize **DNS-имя** домена, совпадающее с SAN сертификата (не «голый» WAN IP).
-Lab за NAT: bind на LAN, в URI — публичная идентичность; hairpin на роутере даёт артефакты Contact/STUN — сигнализация через `contact-correction` + живой TLS flow.
+**Do not use `transports=sip:* sips:*`**: wildcard makes `Agent::isUs(dest)` true for any address, and `module::Forward` responds `482 Loop Detected` on cross-domain requests.
 
-### 6.8. Версия
+SIPS on 5061; for TCP on 5060 explicitly `transport=tcp` (bare `sip:…:5060` opens UDP+TCP and broke fork on 2.6).
 
-Pin **Flexisip 2.6.x**. Edge 2.7 alpha в lab давал process restart на inter-domain fork.
+Path/Record-Route advertize **DNS name** of domain matching cert SAN (not bare WAN IP).
+
+Lab behind NAT: bind on LAN, in URI — public identity; hairpin on router gives Contact/STUN artifacts — signaling via `contact-correction` + live TLS flow.
+
+### 6.8. Version
+
+Pin **Flexisip 2.6.x**. Edge 2.7 alpha in lab gave process restart on inter-domain fork.
 
 ---
 
 ## 7. Coturn
 
-- UDP 3478 + relay-диапазон (по умолчанию ~49152–49252 → порядка 50 релэй-звонков на ноду).
-- **Два режима сервера** (установщик спрашивает `<server-mode>` на шаге 5):
-  - `vps` — обычный VPS с публичным IP: `external-ip=<public IPv4>`;
-  - `nat` — сервер за NAT/DNAT: `external-ip=<public IPv4>/<private IPv4>`.
-  Публичный адрес берётся из `<public-ip>` (IPv4 или домен — резолвится в IP); приватный — `<private-ip>` (спрашивается только в режиме `nat`).
-- В `/etc/turnserver.conf` пишется маркер `# solagent-mode: <server-mode>`, а `checkCommand` шага 5 сверяет его + процесс `turnserver`. Поэтому смена режима = «Сбросить установку» → выбрать другой `<server-mode>` → выполнить шаг 5 (конфиг TURN перезапишется с бэкапом и Coturn перезапустится); остальные шаги при этом пропустятся по своим checkCommand.
-- Lab часто `no-auth`; **продукт** — TURN REST / auth-secret, креды не в APK.
-- В каталоге у **всех** рабочих доменов `turn_enabled=true` (иначе «дозвон есть, звука нет» при жёстком NAT).
+- UDP 3478 + relay range (default ~49152–49252 → ~50 relay-calls per node).
+- **Two server modes** (installer asks `<server-mode>` at step 5):
+  - `vps` — regular VPS with public IP: `external-ip=<public IPv4>`;
+  - `nat` — server behind NAT/DNAT: `external-ip=<public IPv4>/<private IPv4>`.
+Public address taken from `<public-ip>` (IPv4 or domain — resolved to IP); private — `<private-ip>` (asked only in `nat` mode).
+- Marker `# solagent-mode: <server-mode>` written in `/etc/turnserver.conf`, and `checkCommand` of step 5 verifies it + `turnserver` process. Therefore mode change = "Reset installation" → choose another `<server-mode>` → execute step 5 (TURN config will be rewritten with backup and Coturn restarted); other steps will be skipped by their checkCommand.
+- Lab often `no-auth`; **product** — TURN REST / auth-secret, creds not in APK.
+- In catalog on **all** working domains `turn_enabled=true` (otherwise "call connects, no audio" on hard NAT).
 
-Клиент: STUN host = **домен** каталога (резолв в IP); ICE on; default candidate = host (`dont_default_to_stun_candidates`); TURN = home exchange, не callee SIP route.
+Client: STUN host = catalog **domain** (resolved to IP); ICE on; default candidate = host (`dont_default_to_stun_candidates`); TURN = home exchange, not callee SIP route.
 
 ---
 
 ## 8. xmobile-admin
 
-### 8.1. Исходники, сборка и unit
+### 8.1. Sources, build and unit
 
-Публичный исходный код (минимальное дерево для сборки):
+Public source code (minimal tree for build):
 
 ```text
 https://github.com/solplatform/xmobile-admin
 ```
 
-На сервере (нужны Git и Go, версия не ниже указанной в `go.mod`):
+On server (Git and Go needed, version not lower than in `go.mod`):
 
 ```bash
 git clone https://github.com/solplatform/xmobile-admin.git
 cd xmobile-admin
-# linux/amd64 — типичный VPS
+# linux/amd64 — typical VPS
 go build -o xmobile-admin ./cmd/server
-# если main-пакет в другом path — см. README репозитория
+# if main package in different path — see repo README
 
 sudo install -d -m 755 /opt/xmobile/admin
 sudo install -m 755 xmobile-admin /opt/xmobile/admin/xmobile-admin
 ```
 
-Обновление версии:
+Update version:
 
 ```bash
 cd xmobile-admin
@@ -297,82 +316,87 @@ sudo install -m 755 xmobile-admin /opt/xmobile/admin/xmobile-admin
 sudo systemctl restart xmobile-admin
 ```
 
-Либо скачать готовый бинарник из [Releases](https://github.com/solplatform/xmobile-admin/releases), если артефакт выложен.
+Or download ready binary from [Releases](https://github.com/solplatform/xmobile-admin/releases), if artifact is published.
 
 **Runtime**
-
-- Слушает `:8092`, user `xmobile`, env-файл с `MYSQL_DSN`, путями TLS и geo.
-- TLS: leaf SAN=domain; права чтения cert/key у `xmobile` (лучше те же файлы, что у Flexisip).
+- Listens on `:8092`, user `xmobile`, env-file with `MYSQL_DSN`, TLS and geo paths.
+- TLS: leaf SAN=domain; read permissions on cert/key for `xmobile` (preferably same files as Flexisip).
 - Systemd unit: `ExecStart=/opt/xmobile/admin/xmobile-admin`, `Restart=on-failure`.
 
-Секреты и lab-seed в публичный репозиторий **не** входят — только example-конфиги и код.
+Secrets and lab-seed are **not** included in public repo — only example configs and code.
 
-### 8.2. Geo (Sypex) — IP → город для рекламы
+### 8.2. Geo (Sypex) — IP → city for ads
 
-Встроенная **локальная** БД на узле Admin: по IP клиента определяется страна / регион / город (и при наличии lat/lng). Нужна для **рекламных** сценариев (таргет, автозаполнение geo в UI), без внешних Geo API и без runtime-permission геолокации на телефоне.
+Built-in **local** DB on Admin node: by client IP, country / region / city is determined (and lat/lng if available). Needed for **ad** scenarios (targeting, auto-fill geo in UI), without external Geo API and without runtime geolocation permission on phone.
 
-Стек:
+Stack:
 
-| Артефакт | Назначение |
-|----------|------------|
-| `SxGeoCity.dat` | бинарный lookup IP → город (Sypex Geo City, бесплатная база) |
-| Hierarchy JSON | dropdown: страны → регионы → города (из TSV SxGeo_Info) |
-| TSV (`country` / `region` / `city`) | сырьё для пересборки hierarchy |
+| Artifact | Purpose |
 
-Клиент: `GET /v1/admin/myip` → свой IP → `GET /v1/admin/geo?ip=…` → кэш в отдельных geo-prefs (TTL 24 ч). Cascade dropdown: countries → regions by id → cities by id. Подробности API: `ADMIN_GEO.md` / `ADMIN_API.md`.
+| `SxGeoCity.dat` | binary lookup IP → city (Sypex Geo City, free database) |
 
-**Почему Sypex:** хорошая точность РФ/СНГ, без лицензионного ключа, без исходящих запросов с телефона, без блокировок сторонних API.
+| Hierarchy JSON | dropdown: countries → regions → cities (from TSV SxGeo_Info) |
 
-#### 8.2.1. Env Admin
+| TSV (`country` / `region` / `city`) | raw material for hierarchy rebuild |
 
-| Переменная | Смысл |
+Client: `GET /v1/admin/myip` → own IP → `GET /v1/admin/geo?ip=…` → cached in separate geo-prefs (TTL 24 h). Cascade dropdown: countries → regions by id → cities by id. API details: `ADMIN_GEO.md` / `ADMIN_API.md`.
+
+**Why Sypex:** good RF/CIS accuracy, no license key, no outgoing requests from phone, no third-party API blocks.
+
+#### 8.2.1. Admin Env
+
+| Variable | Meaning |
 |------------|--------|
-| `GEO_DB_PATH` | абсолютный путь к `SxGeoCity.dat` |
-| `GEO_UPDATE_DIR` | каталог: `.dat`, hierarchy JSON, TSV, `update.log` |
-| `SXGEO_CITY_URL` | zip city-базы (default — официальный Sypex) |
-| `SXGEO_INFO_URL` | zip TSV info (default — официальный Sypex) |
+| `GEO_DB_PATH` | absolute path to `SxGeoCity.dat` |
+| `GEO_UPDATE_DIR` | directory: `.dat`, hierarchy JSON, TSV, `update.log` |
+| `SXGEO_CITY_URL` | city database zip (default — official Sypex) |
+| `SXGEO_INFO_URL` | info TSV zip (default — official Sypex) |
 
-Каталог geo: владелец = user процесса Admin (`xmobile`), процесс должен читать `.dat` и hierarchy при старте и после update.
+Geo directory: owner = Admin process user (`xmobile`), process must read `.dat` and hierarchy on startup and after update.
 
-#### 8.2.2. Первичная установка базы
+#### 8.2.2. Initial database installation
 
-1. Создать `GEO_UPDATE_DIR`, права на user Admin.  
-2. Скачать **SxGeoCity** zip → извлечь `.dat` → атомно положить как `SxGeoCity.dat` (или имя из `GEO_DB_PATH`).  
-3. Скачать **SxGeo_Info** zip → TSV в подкаталог info.  
-4. Собрать hierarchy JSON утилитой builder из TSV (country / region / city).  
-   - В `city.tsv` английское имя — **отдельная** колонка (не путать с русским полем).  
-5. Рестарт Admin (если нет hot-reload базы) — иначе endpoints отдают пусто/503.  
-6. Размер `.dat` ориентир **> ~15 MB**; маленький файл = битая/неполная база.
+1. Create `GEO_UPDATE_DIR`, permissions for Admin user.  
+2. Download **SxGeoCity** zip → extract `.dat` → atomically place as `SxGeoCity.dat` (or name from `GEO_DB_PATH`).  
+3. Download **SxGeo_Info** zip → TSV to info subdirectory.  
+4. Build hierarchy JSON using builder from TSV (country / region / city).  
+   - In `city.tsv` English name is a **separate** column (do not confuse with Russian field).  
+5. Restart Admin (if no hot-reload of database) — otherwise endpoints return empty/503.  
+6. `.dat` size reference **> ~15 MB**; small file = corrupt/incomplete database.
 
-Без `.dat` lookup не работает; без hierarchy — пустые dropdown countries/regions/cities (lookup по IP может ещё жить).
+Without `.dat` lookup does not work; without hierarchy — empty dropdown countries/regions/cities (IP lookup may still work).
 
-#### 8.2.3. Обновление базы
+#### 8.2.3. Database update
 
-База Sypex обновляется у вендора roughly **ежемесячно**. На узле — не реже раза в месяц, иначе города «плывут» (типичный кейс: IP определяется как столица вместо фактического города).
+Sypex database updated by vendor roughly **monthly**. On node — no less than once per month, otherwise cities "drift" (typical case: IP resolved as capital instead of actual city).
 
-**Способы:**
+**Methods:**
 
-| Способ | Как |
-|--------|-----|
-| API | `POST /v1/admin/geo/update` с Bearer admin-токеном — скачивает zip'ы, пересобирает hierarchy, атомарно подменяет файлы |
-| Скрипт/oneshot | тот же pipeline offline: download city zip + info zip → extract `.dat` → builder hierarchy → log в `update.log` |
-| Timer | systemd timer (например daily или `OnUnitActiveSec=1d` / cron 1-е число месяца) → тот же скрипт |
+| Method | How |
 
-После update:
+| API | `POST /v1/admin/geo/update` with Bearer admin token — downloads zips, rebuilds hierarchy, atomically swaps files |
 
-- файлы в `GEO_UPDATE_DIR` обновлены, `update.log` содержит успех/ошибку;
-- при необходимости `systemctl restart xmobile-admin` (если процесс держит mmap/старый fd);
-- клиентский кэш 24 ч — новый город у пользователя появится после expiry кэша или сброса **только** geo-prefs (не полный clear приложения).
+| Script/oneshot | same offline pipeline: download city zip + info zip → extract `.dat` → builder hierarchy → log in `update.log` |
 
-Не прерывать update посередине: писать во временные файлы и заменять атомарно (как в штатном update-скрипте).
+| Timer | systemd timer (e.g. daily or `OnUnitActiveSec=1d` / cron 1st of month) → same script |
 
-#### 8.2.4. Что отдаёт API (для приёмки)
+After update:
+
+- files in `GEO_UPDATE_DIR` updated, `update.log` contains success/error;
+
+- if needed `systemctl restart xmobile-admin` (if process holds mmap/old fd);
+
+- client cache 24 h — new city will appear for user after cache expiry or reset of **only** geo-prefs (not full app clear).
+
+Do not interrupt update mid-way: write to temp files and swap atomically (as in standard update script).
+
+#### 8.2.4. What API returns (for acceptance)
 
 ```bash
-# IP глазами сервера (localhost: SAN сертификата = domain, поэтому -k)
+# IP as seen by server (localhost: SAN cert = domain, therefore -k)
 curl -kfsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/myip
 
-# Lookup (подставить публичный IP клиента, не RFC1918)
+# Lookup (substitute client's public IP, not RFC1918)
 curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo?ip=<public-ip>"
 
 # Dropdown
@@ -381,76 +405,81 @@ curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/regions?country_id=<id>"
 curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/cities?region_id=<id>"
 ```
 
-Loopback и частные IP → **пустой** geo (ожидаемо). VPN/прокси-IP могут резолвиться «не туда» или в пустоту — ограничение базы, не баг Admin.
+Loopback and private IPs → **empty** geo (expected). VPN/proxy IPs may resolve "wrong" or to empty — database limitation, not Admin bug.
 
-#### 8.2.5. Правила продукта (geo)
+#### 8.2.5. Product rules (geo)
 
-1. Только серверный Sypex — клиент **не** ходит во внешние Geo API.  
-2. Не запрашивать permission геолокации у пользователя.  
-3. Кэш на клиенте TTL 24 ч; сброс — только geo-prefs, **не** `pm clear` / полный clear prefs (сотрёт аккаунты и чаты).  
-4. Пустой lookup — нормальный UX (поля пустые), не падать.  
-5. Базу держать свежей (≤ порядка месяца).
+1. Server-side Sypex only — client **does not** call external Geo API.  
+2. Do not request geolocation permission from user.  
+3. Client cache TTL 24 h; reset — only geo-prefs, **not** `pm clear` / full clear prefs (wipes accounts and chats).  
+4. Empty lookup — normal UX (fields empty), do not crash.  
+5. Keep database fresh (≤ about a month).
 
-### 8.3. Проверка Admin + Geo
+### 8.3. Admin + Geo check
 
 ```bash
 curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
 # login → token → GET /v1/admin/me
-# POST /v1/admin/subscribers — тестовый абонент
+# POST /v1/admin/subscribers — test subscriber
 
 # Geo
-ls -lh "$GEO_UPDATE_DIR"/SxGeoCity.dat          # размер адекватный
-tail -n 20 "$GEO_UPDATE_DIR"/update.log          # последний update OK
+ls -lh "$GEO_UPDATE_DIR"/SxGeoCity.dat          # size adequate
+tail -n 20 "$GEO_UPDATE_DIR"/update.log          # last update OK
 curl -kfsS "https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo?ip=<public-ip>"
 curl -kfsS https://PLACEHOLDER_ADMIN_HOST/v1/admin/geo/countries | head
 ```
 
-| Симптом | Действие |
-|---------|----------|
-| geo 503 / пусто всегда | нет `.dat` или Admin не видит `GEO_DB_PATH`; рестарт после установки |
-| страны/города пустые, IP-lookup ок | нет hierarchy JSON — пересобрать из TSV |
-| «все в Москве» | устаревшая база — `POST /geo/update` или timer/скрипт |
-| после update без изменений | процесс держит старый файл — restart Admin |
-| клиент «забыл» geo после отладки | сбросили весь prefs — восстанавливать аккаунты; для geo только clear geo-prefs |
+| Symptom | Action |
+|---------|--------|
+| geo 503 / always empty | no `.dat` or Admin cannot see `GEO_DB_PATH`; restart after installation |
+| countries/cities empty, IP lookup ok | no hierarchy JSON — rebuild from TSV |
+| "all in Moscow" | outdated database — `POST /geo/update` or timer/script |
+| no changes after update | process holds old file — restart Admin |
+| client "forgot" geo after debugging | cleared all prefs — restore accounts; for geo only clear geo-prefs |
 
-Модель API и квот: `ADMIN_API.md`, `ADMIN_MODEL.md`. После создания абонента — REGISTER с телефона (SOCI).
+API model and quotas: `ADMIN_API.md`, `ADMIN_MODEL.md`. After creating subscriber — REGISTER from phone (SOCI).
 
 ---
 
-## 9. Push (FCM) — серверная часть
+## 9. Push (FCM) — server side
 
-Flexisip шлёт data-message через **FCM HTTP v1**. Нужны: service account JSON, Python `google-auth` на хосте, модуль Push в `flexisip.conf`, и JSON **в tmpfs до старта** Flexisip.
+Flexisip sends data-message via **FCM HTTP v1**. Needed: service account JSON, Python `google-auth` on host, Push module in `flexisip.conf`, and JSON **in tmpfs before** Flexisip starts.
 
-Клиентская сторона (APK, `pn-prid`) здесь не разбирается.
+Client side (APK, `pn-prid`) not covered here.
 
 ### 9.1. Service account JSON
+JSON key of Firebase/Google Cloud service account (`type`, `project_id`, `private_key`, `client_email`, …).  
 
-JSON ключа service account Firebase/Google Cloud (`type`, `project_id`, `private_key`, `client_email`, …).  
-**Project number** (число, не `project_id`) — первый сегмент в `firebase-service-accounts`; установщик определяет его автоматически из service account JSON через Firebase Management API (`projects.get` → `projectNumber`), пользователю ничего вводить не нужно.
+**Project number** (number, not `project_id`) — first segment in `firebase-service-accounts`; installer determines it automatically from service account JSON via Firebase Management API (`projects.get` → `projectNumber`), user does not need to enter anything.
 
-Ключ на SIP-узел **не** кладётся постоянно на диск. Рабочая схема: при каждой загрузке ОС JSON заново забирается через Admin и пишется в **tmpfs** (`/dev/shm`), затем стартует Flexisip.
+Key is **not** left permanently on disk on SIP node. Working scheme: on each OS boot JSON is fetched again via Admin and written to **tmpfs** (`/dev/shm`), then Flexisip starts.
 
-Где лежит сам файл: на DNS-хосте (`xmobile-dns`), в таблице `firebase_keys.firebase_key_path`
-(например `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/secrets/firebase-service-account.json`, постоянный диск).
-SIP-узел получает его копию только в tmpfs.
+Where the file itself lives: on DNS host (`xmobile-dns`), in table `firebase_keys.firebase_key_path`
 
-Источник JSON:
+(e.g. `PLACEHOLDER_DEPLOY_PATH/xmobile-flexisip/secrets/firebase-service-account.json`, persistent disk).
 
-- Admin: `GET /internal/firebase-key?domain=<identity-domain>` → `200`, body = сырой JSON.
-- Заголовки авторизации не нужны: на стороне `xmobile-dns` проверяется только существование домена.
+SIP node receives its copy only in tmpfs.
 
-### 9.2. Tmpfs: путь и смысл
+JSON source:
+- Admin: `GET /internal/firebase-key?domain=<identity-domain>` → `200`, body = raw JSON.
 
-| Параметр | Значение |
-|----------|----------|
-| Путь на хосте | `/dev/shm/firebase-service-account.json` |
-| Тип ФС | tmpfs (RAM) |
-| После reboot | файл **исчезает** — его снова создаёт boot-скрипт |
-| Права | `chmod 600`, владелец = user процесса Flexisip (или readable им) |
+- Auth headers not needed: on `xmobile-dns` side only domain existence is checked.
 
-Зачем tmpfs: private key не лежит на постоянном диске между перезагрузками; меньше следа в backup/snapshot диска. Цена — **обязательный** fetch при каждом boot **до** старта proxy.
+### 9.2. Tmpfs: path and purpose
 
-Не коммитить JSON в git. Не world-readable.
+| Parameter | Value |
+
+| Host path | `/dev/shm/firebase-service-account.json` |
+
+| FS type | tmpfs (RAM) |
+
+| After reboot | file **disappears** — boot script recreates it |
+
+| Permissions | `chmod 600`, owner = Flexisip process user (or readable by it) |
+
+Why tmpfs: private key does not sit on persistent disk between reboots; less trace in backup/snapshot disk. Price — **required** fetch on every boot **before** proxy start.
+
+Do not commit JSON to git. Do not make world-readable.
 
 ```bash
 TARGET=/dev/shm/firebase-service-account.json
@@ -459,20 +488,23 @@ sudo chown root:root "$TARGET"
 sudo chmod 600 "$TARGET"
 ```
 
-Файл должен быть **root-owned**: `systemd-logind` с `RemoveIPC=yes` удаляет из `/dev/shm` файлы, принадлежащие пользователю, при завершении его последней сессии.
+File must be **root-owned**: `systemd-logind` with `RemoveIPC=yes` deletes from `/dev/shm` files owned by user on logout of their last session.
 
-Пустой ответ или ошибка curl → **не** стартовать Flexisip (push будет сломан тихим auth error).
+Empty response or curl error → **do not** start Flexisip (push will be broken by silent auth error).
 
-### 9.3. Подхват после перезагрузки сервера
+### 9.3. Pickup after server reboot
 
-`/dev/shm` очищается при reboot. Нужен systemd **oneshot**, который:
+`/dev/shm` cleared on reboot. Need systemd **oneshot** that:
 
-1. дожидается сети и **Admin** (ретраи curl, пока `https://PLACEHOLDER_ADMIN_HOST` не ответит);
-2. пишет JSON в `/dev/shm/…`;
-3. завершается успешно только если файл непустой;
-4. после записи ключа перезапускает Flexisip (`docker restart xmobile-flexisip`), если proxy в Docker стартовал раньше юнита.
+1. waits for network and **Admin** (retry curl until `https://PLACEHOLDER_ADMIN_HOST` responds);
 
-**Гонка на boot (частая причина поломки push):** `xmobile-admin` начинает слушать `:8092` на секунду позже старта юнита, а Docker-контейнер Flexisip (`restart: unless-stopped`) поднимается ещё до fetch-юнита. Без ретраев `curl` падает (exit 7), ключа нет, и Flexisip уходит в цикл рестартов:
+2. writes JSON to `/dev/shm/…`;
+
+3. exits successfully only if file is non-empty;
+
+4. after key write, restarts Flexisip (`docker restart xmobile-flexisip`) if proxy in Docker started before unit.
+
+**Race on boot (common cause of push break):** `xmobile-admin` starts listening on `:8092` a second after unit start, and Docker Flexisip container (`restart: unless-stopped`) comes up even before fetch-unit. Without retries `curl` fails (exit 7), no key, and Flexisip goes into restart loop:
 `Flexisip::main - Error, caught an unexpected exception: failed to open firebase service account file: /dev/shm/firebase-service-account.json`.
 
 ```ini
@@ -487,14 +519,14 @@ Type=oneshot
 RemainAfterExit=yes
 TimeoutStartSec=300
 ExecStart=/usr/local/sbin/fetch-firebase-key.sh
-# скрипт: curl с ретраями (до ~120 с) → /dev/shm/firebase-service-account.json,
-# root:root 600, exit ≠ 0 если файл пуст, затем docker restart xmobile-flexisip
+# script: curl with retries (up to ~120 s) → /dev/shm/firebase-service-account.json,
 
+# root:root 600, exit ≠ 0 if file empty, then docker restart xmobile-flexisip
 [Install]
 WantedBy=multi-user.target
 ```
 
-Скрипт `/usr/local/sbin/fetch-firebase-key.sh` (ретраи + restart контейнера):
+Script `/usr/local/sbin/fetch-firebase-key.sh` (retries + container restart):
 
 ```sh
 #!/bin/sh
@@ -509,7 +541,7 @@ mv "$T.tmp" "$T"; chown root:root "$T"; chmod 600 "$T"
 docker restart xmobile-flexisip >/dev/null 2>&1 || true
 ```
 
-Flexisip (если это systemd-unit, а не Docker):
+Flexisip (if this is systemd-unit, not Docker):
 
 ```ini
 [Unit]
@@ -517,24 +549,24 @@ After=flexisip-fetch-firebase.service
 Requires=flexisip-fetch-firebase.service
 ```
 
-Включить:
+Enable:
 
 ```bash
 sudo systemctl enable flexisip-fetch-firebase.service
 ```
 
-**Docker-Flexisip:** контейнер (`restart: unless-stopped`) стартует раньше юнита и без ключа падает в Restarting — поэтому скрипт сам делает `docker restart xmobile-flexisip` после успешного fetch. Обязательно монтируйте `/dev/shm` (иначе при отсутствии файла Docker создаст каталог на месте файла):
+**Docker-Flexisip:** container (`restart: unless-stopped`) starts before unit and without key crashes in Restarting — so script itself does `docker restart xmobile-flexisip` after successful fetch. Make sure to mount `/dev/shm` (otherwise Docker creates directory in place of file when file is missing):
 
 ```yaml
 volumes:
   - /dev/shm:/dev/shm:ro
 ```
 
-В `flexisip.conf` **внутри** контейнера — путь, совпадающий с mount (см. справа). User процесса в контейнере должен читать файл.
+In `flexisip.conf` **inside** container — path matching mount (see right). Process user in container must be able to read file.
 
-Порядок boot: **docker start → admin → fetch (ретраи) → ключ в tmpfs → docker restart Flexisip**.
+Boot order: **docker start → admin → fetch (retries) → key in tmpfs → docker restart Flexisip**.
 
-Проверка после reboot:
+Check after reboot:
 
 ```bash
 test -s /dev/shm/firebase-service-account.json && echo ok || echo MISSING
@@ -542,9 +574,9 @@ systemctl status flexisip-fetch-firebase.service
 docker ps --format '{{.Names}} {{.Status}}' | grep flexisip
 ```
 
-Если `MISSING` — push не заработает и Flexisip будет в Restarting, пока fetch не выполнится успешно: `sudo systemctl start flexisip-fetch-firebase.service`.
+If `MISSING` — push will not work and Flexisip will be in Restarting until fetch succeeds: `sudo systemctl start flexisip-fetch-firebase.service`.
 
-### 9.4. Конфиг Flexisip
+### 9.4. Flexisip config
 
 ```ini
 [module::Registrar]
@@ -561,20 +593,22 @@ firebase=true
 firebase-service-accounts=123456789012:/dev/shm/firebase-service-account.json
 ```
 
-- **Не** использовать `firebase-projects-api-keys` (legacy API отключён).  
-- Путь — тот, что видит **процесс** Flexisip (в Docker = path внутри контейнера).  
-- `123456789012` замените на свой **project number**.
+- **Do not use** `firebase-projects-api-keys` (legacy API disabled).  
 
-### 9.5. Зависимость: google-auth
+- Path — the one seen by **Flexisip process** (in Docker = path inside container).  
+
+- Replace `123456789012` with your **project number**.
+
+### 9.5. Dependency: google-auth
 
 ```bash
 sudo apt install -y python3-pip
 sudo pip3 install --break-system-packages google-auth
 ```
 
-В docker-образе proxy — пакет в образе или helper на хосте, как принято у вас.
+In proxy docker image — package in image or helper on host, as usual for you.
 
-### 9.6. Проверка на сервере
+### 9.6. Server check
 
 ```bash
 stat /dev/shm/firebase-service-account.json
@@ -583,60 +617,71 @@ grep -n firebase-service-accounts /path/to/flexisip.conf
 docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|PNR|110 Push|FirebaseV1' | tail -n 40
 ```
 
-| Симптом | Действие |
-|---------|----------|
-| FirebaseV1 / auth errors | JSON пустой/битый; неверный project number; нет `google-auth`; права на файл |
-| Push sent, нет звонка | `fork-late=false` или короткий fork timeout |
-| После reboot push исчез | нет oneshot / `Requires`; Admin недоступен или curl упал |
-| После reboot Flexisip `Restarting`, в логах `failed to open firebase service account file` | fetch-юнит упал из-за гонки с admin (без ретраев) → `sudo systemctl start flexisip-fetch-firebase.service` (скрипт повторит fetch и перезапустит контейнер); обновить скрипт/юнит из шага 7 |
-| 404 на входящем после idle | `max-expires` слишком маленький |
+| Symptom | Action |
 
-Ожидаемый cold start: INVITE → FCM ≈ 0.1 с → wake+REGISTER ≈ 10 с → 180.
+| FirebaseV1 / auth errors | JSON empty/corrupt; wrong project number; no `google-auth`; permissions on file |
 
-## 10. Conference (группы + A/V)
+| Push sent, no call | `fork-late=false` or short fork timeout |
 
-### 10.1. Образ и патчи
+| After reboot push gone | no oneshot / `Requires`; Admin unavailable or curl failed |
 
-- Образ conference **с VP8** (`libvpx` в runtime) — иначе A/V рвётся.
-- Патч **wake offline**: устройства `ScheduledForJoining` снова приглашаются при сообщениях в группу (FCM-wake).
-- Патч **no-ICE на focus**: ICE на focus с NAT-клиентами не завершается; symmetric RTP + `nat-addresses` = публичный IP узла.
+| After reboot Flexisip `Restarting`, logs show `failed to open firebase service account file` | fetch-unit failed due to race with admin (without retries) → `sudo systemctl start flexisip-fetch-firebase.service` (script will retry fetch and restart container); update script/unit from step 7 |
 
-### 10.2. Конфиг
+| 404 on incoming after idle | `max-expires` too small |
 
-- Listen `127.0.0.1:6064`; outbound на локальный proxy.
-- `conference-factory-uris` / `conference-focus-uris` — **все** домены узла.
-- `supported-media-types=audio video text`
-- `state-directory` на **volume** — стабильный uuid focus (иначе дубли в Redis и мёртвые старые чаты).
+Expected cold start: INVITE → FCM ≈ 0.1 s → wake+REGISTER ≈ 10 s → 180.
+
+---
+
+## 10. Conference (groups + A/V)
+
+### 10.1. Image and patches
+
+- Conference image **with VP8** (`libvpx` in runtime) — otherwise A/V breaks.
+
+- Patch **wake offline**: devices `ScheduledForJoining` re-invited on group messages (FCM-wake).
+
+- Patch **no-ICE on focus**: ICE on focus with NAT-clients does not complete; symmetric RTP + `nat-addresses` = node public IP.
+
+### 10.2. Config
+
+- Listen `127.0.0.1:6064`; outbound to local proxy.
+
+- `conference-factory-uris` / `conference-focus-uris` — **all** node domains.
+
+- `state-directory` on **volume** — stable focus uuid (otherwise duplicates in Redis and dead old chats).
 
 ### 10.3. Proxy: GRUU + RegEvent
 
-- GRUU на Registrar (§6.2).
-- Отдельный `flexisip --server regevent` на TCP **6065** + `[module::RegEvent]` в proxy — иначе междоменный FlexisipChat: 489 Bad Event, комната зависает.
-- `reg-domains` = только **локальные** домены.
-- Маршруты conference на foreign: `sips:<domain>:5061` для TLS-аккаунтов.
+- GRUU on Registrar (§6.2).
 
-### 10.4. Клиент
+- Separate `flexisip --server regevent` on TCP **6065** + `[module::RegEvent]` in proxy — otherwise inter-domain FlexisipChat: 489 Bad Event, room hangs.
 
-`conferenceFactoryUri` = `sip:conference-factory@<domain>` (Advanced или brand/catalog default).
+- `reg-domains` = only **local** domains.
 
-### 10.5. OPS после (пере)создания контейнера
+- Conference routes on foreign: `sips:<domain>:5061` for TLS-accounts.
 
-```bash
-redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
-# если больше — DEL ключей focus по доменам узла, restart conference
-```
+### 10.4. Client
 
-Не переключать live A/V-комнаты на audio-only без очистки конференций в БД — focus падает.
+`conferenceFactoryUri` = `sip:conference-factory@<domain>` (Advanced or brand/catalog default).
 
-**Focus пропал (Redis потерял данные / нет volume):** в `docker logs xmobile-flexisip` — `No contact found for sip:conference-focus@<domain>` и `404 Not Found` на `MESSAGE`/`SUBSCRIBE`; в клиенте — `Unable to send chat message … subscription … errored out` / `NotDelivered` (1:1 при живом binding работает). Conference-контейнер регистрирует focus **один раз при старте** (expire ~68 лет), сам не перерегистрируется.
+### 10.5. OPS after (re)create container
 
 ```bash
-redis-cli HLEN 'fs:conference-focus@<domain>'   # 0
-docker restart xmobile-flexisip-conference      # при старте снова REGISTER focus
-redis-cli HLEN 'fs:conference-focus@<domain>'   # 1
+redis-cli HLEN 'fs:conference-focus@<domain>'   # should be 1
+# if more — DEL focus keys by node domains, restart conference
 ```
 
-**Миграция существующего Redis на персистентный (без потери bindings):**
+Do not switch live A/V rooms to audio-only without clearing conferences in DB — focus crashes.
+
+**Focus disappeared (Redis lost data / no volume):** in `docker logs xmobile-flexisip` — `No contact found for sip:conference-focus@<domain>` and `404 Not Found` on `MESSAGE`/`SUBSCRIBE`; in client — `Unable to send chat message … subscription … errored out` / `NotDelivered` (1:1 works with live binding). Conference-container registers focus **once on startup** (expire ~68 years), does not re-register itself.
+
+```bash
+docker restart xmobile-flexisip-conference      # on startup REGISTER focus again
+redis-cli HLEN 'fs:conference-focus@<domain>'   # check = 1
+```
+
+**Migrating existing Redis to persistent (without losing bindings):**
 
 ```bash
 docker exec xmobile-redis redis-cli SAVE
@@ -647,37 +692,47 @@ docker run --rm -v xmobile-redis-data:/data -v /tmp:/backup alpine \
   sh -c 'cp /backup/xmobile-redis-dump.rdb /data/dump.rdb'
 docker run -d --name xmobile-redis --restart unless-stopped \
   -p 127.0.0.1:6379:6379 -v xmobile-redis-data:/data redis:7
-redis-cli dbsize                              # >0: dump.rdb загружен
-redis-cli CONFIG SET appendonly yes           # включить AOF, затем перезапустить redis
-docker restart xmobile-flexisip-conference    # focus перерегистрируется при старте
+redis-cli dbsize                              # >0: dump.rdb loaded
+
+redis-cli CONFIG SET appendonly yes           # enable AOF, then restart redis
+
+docker restart xmobile-flexisip-conference    # focus re-registers on startup
 ```
 
 ---
 
 ## 11. LIME (E2E)
 
-### 11.1. Сервер
+### 11.1. Server
 
-- PHP **lime-server release/1.3** (не C++ SDK).
-- HTTPS на **том же** identity-domain: `https://{domain}/lime-server/lime-server.php`.
-- Отдельный `lime.*` DNS не нужен.
-- Digest auth к `accounts` (realm = domain аккаунта).
-- Несколько доменов на одной БД: `LIME_LOCAL_DOMAINS`.
-- Междомен: резолв peer через каталог (`lime_server_url` + primary IP). Партнёр должен быть в каталоге (`ours/active` + URL); иначе 401.
-- Lab-домен за NAT может публиковать LIME через **relay** path на VPS-узле; в каталоге всё равно URL relay.
+- PHP **lime-server release/1.3** (not C++ SDK).
+
+- HTTPS on **same** identity-domain: `https://{domain}/lime-server/lime-server.php`.
+
+- Separate `lime.*` DNS not needed.
+
+- Digest auth to `accounts` (realm = account domain).
+
+- Multiple domains on same DB: `LIME_LOCAL_DOMAINS`.
+
+- Inter-domain: resolve peer via catalog (`lime_server_url` + primary IP). Partner must be in catalog (`ours/active` + URL); otherwise 401.
+
+- Lab domain behind NAT may publish LIME via **relay** path on VPS node; in catalog still relay URL.
 
 ### 11.2. nginx
 
-Linphone дописывает `;maddr=<ip>` в **path** HTTP. Для location LIME:
+Linphone appends `;maddr=<ip>` to **path** of HTTP. For LIME location:
+- `include fastcgi.conf` + fixed `SCRIPT_FILENAME`;
 
-- `include fastcgi.conf` + фиксированный `SCRIPT_FILENAME`;
-- **не** `try_files` / сниппеты, которые ищут файл с `;` в имени → 404.
+- **not** `try_files` / snippets that search for file with `;` in name → 404.
 
-### 11.3. Клиент / каталог
+### 11.3. Client / catalog
 
-- `lime_server_url` в resolve.
-- Клиент: `limeAlgo=c25519`, LIME enabled.
-- Conference из §10 обязателен для группового E2E.
+- `lime_server_url` in resolve.
+
+- Client: `limeAlgo=c25519`, LIME enabled.
+
+- Conference from §10 required for group E2E.
 
 ### 11.4. Smoke
 
@@ -685,31 +740,31 @@ Linphone дописывает `;maddr=<ip>` в **path** HTTP. Для location LI
 curl -sk --resolve <domain>:443:<node-ip> -X POST \
   -H 'From: sip:<user>@<domain>;gr=test' \
   "https://<domain>/lime-server/lime-server.php" -D - -o /dev/null
-# ожидается 401 + WWW-Authenticate: Digest
+# expected 401 + WWW-Authenticate: Digest
 ```
 
 ---
 
 ## 12. File-transfer
 
-### 12.1. Политика
+### 12.1. Policy
 
-| Уровень | Правило |
-|---------|---------|
-| URL | `https://<domain>/file-transfer/hft.php` |
-| Dial | IP из каталога; Host/SNI = domain |
-| Лимит | **50 МБ** на nginx, PHP и hft **одинаково** (nginx/post чуть выше) |
-| TTL | 7 суток + hourly cleanup tmp |
-| Auth | digest; **`AUTH_REALM` = domain аккаунта** |
+| Level | Rule |
 
-На multi-domain узле — отдельный hft-конфиг (realm) на каждый домен. Неверный realm → вечный 401.
+| Limit | **50 MB** on nginx, PHP and hft **same** (nginx/post slightly above) |
 
-Логи per-domain, хранение ≤ 2 суток, уровень MESSAGE = только сбои.
+| TTL | 7 days + hourly cleanup tmp |
+
+| Auth | digest; **`AUTH_REALM` = account domain** |
+
+On multi-domain node — separate hft-config (realm) per domain. Wrong realm → eternal 401.
+
+Per-domain logs, storage ≤ 2 days, level MESSAGE = only failures.
 
 ### 12.2. Smoke
 
 ```bash
-# жив и требует auth
+# alive and requires auth
 curl -sk --http1.1 --resolve <domain>:443:<node-ip> -o /dev/null -w '%{http_code}\n' \
   "https://<domain>/file-transfer/hft.php"
 # → 401
@@ -719,76 +774,89 @@ curl -sk --http1.1 --digest -u <login>:<password> \
   -H "From: <sip:<login>@<domain>>" \
   --resolve <domain>:443:<node-ip> -F "File=@/tmp/t.txt" \
   "https://<domain>/file-transfer/hft.php"
-# → 200 + XML с URL
+# → 200 + XML with URL
 ```
 
-Правки vhost — из шаблона репозитория + E2E, не «только на сервере». Бэкапы conf не оставлять в `sites-enabled`.
+Vhost edits — from repo template + E2E, not "only on server". Do not leave conf backups in `sites-enabled`.
 
 ---
 
-## 13. Каталог — финальные поля
+## 13. Catalog — final fields
 
-> **Артефакт:** каталог DNS сейчас не используется; раздел оставлен для справки.
+> **Artifact:** catalog DNS not used now; section left for reference.
 
-После подъёма сервисов обновить domain record:
+After services come up, update domain record:
 
-| Поле | Значение |
-|------|----------|
-| `primary_external_ip` | публичный IP узла |
+| Field | Value |
+
+| `primary_external_ip` | node public IP |
 | `turn_enabled` | `true` |
-| `lime_server_url` | `https://{domain}/lime-server/lime-server.php` (или relay URL) |
-| `max_accounts` | лицензия |
-| `admin_api_url` | пусто или явный `https://{domain}:8092` |
+| `lime_server_url` | `https://{domain}/lime-server/lime-server.php` (or relay URL) |
+
+| `max_accounts` | license |
+
+| `admin_api_url` | empty or explicit `https://{domain}:8092` |
 | `ours` / `active` | true |
 
-Узел с динамическим WAN: agent register на boot (force) и watch при расхождении resolve.
+Node with dynamic WAN: agent register on boot (force) and watch on resolve divergence.
 
-Псевдо-домены: leaf TLS с SAN=DNS:domain; root CA в клиентском trust store. Лимит ~30–50 имён в одном SAN на инстанс Flexisip.
-
----
-
-## 14. Клиент (минимум для приёмки)
-
-Клиент **SolSIP (XMobile)** — Android-клиент (форк linphone-android; исходники `xrpchange/xmobile`, каталог `android/`).
-Скачать приложение: https://solplatform.github.io/#apps
-Приглашение для пользователя (установщик выдаёт его через RAG, `quickstart/08-6-client-app.md`):
-
-```
-Установите: https://solplatform.github.io/#apps
-
-Данные для регистрации:
-Логин: admin
-Пароль: <admin-password>
-Домен: <domain>
-
-Остальные параметры оставьте по умолчанию.
-
-Пароль можно будет потом сменить: «Настройки аккаунта → Расширенные настройки → Сменить пароль».
-```
-
-Вход в приложение: Domain = identity-домен (`<domain>`), логин `admin`, пароль `<admin-password>` (см. §8 / шаг 6).
-Другие ОС — отдельные реализации клиента, документация общая (`xmobile`).
-
-На аккаунте домена:
-
-1. Domain = identity-домен `<domain>` (не IP).  
-2. REGISTER OK (SOCI).  
-3. Same-domain звонок: звук (ICE/TURN/MediaRelay).  
-4. Swipe → входящий через FCM.  
-5. `conferenceFactoryUri` → группа, сообщение.  
-6. LIME: securityLevel EndToEnd на 1:1/группе при доступном сервере.  
-7. Вложение &lt; 50 МБ; &gt; 50 МБ — осмысленная ошибка.  
-8. Admin: login → создание subscriber → новый REGISTER.  
-9. Смена пароля (self-service или Admin) → новый REGISTER со старым паролем отвергается **сразу** (`cache-expire=0`).
-
-Cross-domain: route INVITE на IP **callee**-обменника; STUN/TURN остаётся home.
+Pseudo-domains: leaf TLS with SAN=DNS:domain; root CA in client trust store. Limit ~30–50 names per SAN per Flexisip instance.
 
 ---
 
-## 15. Чеклист после установки
+## 14. Client (minimum for acceptance)
+
+Client **SolSIP (XMobile)** — Android client (fork of linphone-android; sources `xrpchange/xmobile`, directory `android/`).
+
+Download app: https://solplatform.github.io/#apps
+
+User invitation (installer issues it via RAG, `quickstart/08-6-client-app.md`):
+
+```
+Install: https://solplatform.github.io/#apps
+
+Registration data:
+
+Login: admin
+
+Password: <admin-password>
+
+Domain: <domain>
+
+Leave other parameters as default.
+
+Password can be changed later: "Account Settings → Advanced Settings → Change Password".
+```
+App login: Domain = identity-domain (`<domain>`), login `admin`, password `<admin-password>` (see §8 / step 6).
+
+Other OS — separate client implementations, documentation is shared (`xmobile`).
+
+On account domain:
+
+1. Domain = identity-domain `<domain>` (not IP).  
+
+3. Same-domain call: audio (ICE/TURN/MediaRelay).  
+
+4. Swipe → incoming via FCM.  
+
+5. `conferenceFactoryUri` → group, message.  
+
+6. LIME: securityLevel EndToEnd on 1:1/group when server available.  
+
+7. Attachment &lt; 50 MB; &gt; 50 MB — meaningful error.  
+
+8. Admin: login → create subscriber → new REGISTER.  
+
+9. Password change (self-service or Admin) → new REGISTER with old password rejected **immediately** (`cache-expire=0`).
+
+Cross-domain: route INVITE to IP of **callee** exchange; STUN/TURN stays home.
+
+---
+
+## 15. Post-installation checklist
 
 ```bash
-# DNS A-запись
+# DNS A-record
 dig +short <domain>
 
 # MySQL + Admin
@@ -796,152 +864,199 @@ curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
 systemctl is-active xmobile-admin
 
 # Registrar
-redis-cli ttl "fs:<user>@<domain>"          # порядок года
-redis-cli HLEN "fs:conference-focus@<domain>"  # 1
-redis-cli info persistence | grep aof_enabled   # 1 — персистентность включена
-docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis  # есть xmobile-redis-data:/data
-ss -tlnp | grep 6379                        # только 127.0.0.1, НЕ 0.0.0.0
+redis-cli ttl "fs:<user>@<domain>"          # order of year
+
+redis-cli info persistence | grep aof_enabled   # 1 — persistence enabled
+
+docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis  # has xmobile-redis-data:/data
+
+ss -tlnp | grep 6379                        # only 127.0.0.1, NOT 0.0.0.0
 
 # LIME / HFT
-# (команды §11.4 и §12.2 → 401 без учётки)
+# (§11.4 and §12.2 → 401 without credentials)
 
 # Flexisip logs
-# SOCI success on REGISTER; Push PNR; нет fallback-route / domain whitelist
+# SOCI success on REGISTER; Push PNR; no fallback-route / domain whitelist
 docker logs --tail 100 xmobile-flexisip 2>&1 | grep -E 'REGISTER|ERROR|WARN'
 journalctl -u xmobile-admin -n 50 --no-pager
 tail -20 ~/.solagent/actions.log 2>/dev/null
 ```
 
-Проверка сервера установщиком: каждый шаг проверяется по `checkCommand`, после
-выполнения команд цель шага перепроверяется; при сбое LLM получает вывод команд,
-`FailureDiagnostics` (кто/где, инструменты, журналы systemd/docker) и документацию
-домена. Ручной чек-лист и логи — `quickstart/08-7-server-check.md`.
+Server check by installer: each step checked by `checkCommand`, after
 
-### Грабли, которые ломают «чистую» установку
+commands execution step goal rechecked; on failure LLM receives command output,
 
-| # | Ошибка | Симптом |
-|---|--------|---------|
-| 1 | `max-expires` ~ час | 404 на входящих |
-| 2 | `fork-late=false` | push есть, дозвона нет (503) |
-| 3 | `cache-expire=1800` | пароль «не меняется» полчаса |
-| 4 | `turn_enabled=false` | нет звука между NAT |
-| 5 | MediaRelay off + private ICE host | RTP в никуда |
-| 6 | Нет GRUU / пустой unique-id | conference 603 |
-| 7 | Нет RegEvent :6065 | междоменный чат зависает |
-| 8 | AUTH_REALM ≠ domain | HFT/LIME 401 |
-| 9 | nginx limit &lt; hft | 413 до RCS-ошибки |
-| 10 | Path host ≠ cert SAN | нет 180 → 408 |
-| 11 | Дубли focus в Redis | случайные сбросы A/V |
-| 12 | Conference без libvpx | нет VP8 |
+`FailureDiagnostics` (who/where, tools, systemd/docker logs) and documentation
+
+of domain. Manual checklist and logs — `quickstart/08-7-server-check.md`.
+
+### Pitfalls that break "clean" installation
+
+| # | Error | Symptom |
+
+| 1 | `max-expires` ~ hour | 404 on incoming |
+
+| 2 | `fork-late=false` | push exists, no call (503) |
+
+| 3 | `cache-expire=1800` | password "does not change" for half an hour |
+
+| 4 | `turn_enabled=false` | no audio between NAT |
+
+| 5 | MediaRelay off + private ICE host | RTP nowhere |
+
+| 6 | No GRUU / empty unique-id | conference 603 |
+| 7 | No RegEvent :6065 | inter-domain chat hangs |
+
+| 9 | nginx limit &lt; hft | 413 before RCS error |
+
+| 10 | Path host ≠ cert SAN | no 180 → 408 |
+
+| 11 | Focus duplicates in Redis | random A/V resets |
+
+| 12 | Conference without libvpx | no VP8 |
 | 13 | `fallback-route` / INVITE domain whitelist | fork death / silent drop |
-| 14 | LAN IP в `auth-domains` | двойной 401 на public path |
-| 15 | Redis без volume/AOF | Рестарт/пересоздание контейнера → потеряны bindings и `fs:conference-focus` → 404 на входящие и группу; volume + AOF (шаг 3) |
-| 16 | Redis `-p 6379:6379` (наружу, без пароля) | RCE/майнер на хосте; только `-p 127.0.0.1:6379:6379`, 6379 в firewall закрыт |
+| 14 | LAN IP in `auth-domains` | double 401 on public path |
+
+| 15 | Redis without volume/AOF | Restart/recreate container → bindings and `fs:conference-focus` lost → 404 on incoming and group; volume + AOF (step 3) |
+
+| 16 | Redis `-p 6379:6379` (outward, no password) | RCE/miner on host; only `-p 127.0.0.1:6379:6379`, 6379 closed in firewall |
 
 ---
 
-## 16. Безопасность (краткий минимум)
+## 16. Security (minimum summary)
 
-- Секреты БД и Firebase — mode 600, минимальные unix-права.  
-- Flexisip DB user — read-only.  
-- Firebase JSON не в git; только tmpfs + fetch на boot, не хранить постоянно на диске.  
-- Prod TURN с auth; `no-auth` только изолированный lab.  
-- Антиспам (проверка живой регистрации вызывающего) — отдельная фаза после базового стека (`FLEXISIP_KB.md` §11).  
-- Логи LIME/HFT с SIP-identity: ротация maxage ≤ 2 суток.
-- Redis registrar: только `127.0.0.1` (наружу не публиковать; Flexisip 2.6 не умеет пароль Redis), named volume + AOF; 6379 закрыт в UFW и security group провайдера; проверка `ss -tlnp | grep 6379` → только `127.0.0.1`.
+- DB and Firebase secrets — mode 600, minimal unix rights.  
 
----
+- Firebase JSON not in git; only tmpfs + fetch on boot, do not store permanently on disk.  
 
-## 17. Что не входит в этот документ
+- Prod TURN with auth; `no-auth` only isolated lab.  
 
-- Пошаговые имена скриптов/путей конкретного репозитория хоста (они меняются).  
-- Сборка offline-образов conference/Flexisip с машин без доступа к GitLab.  
-- Политика multi-node failover Redis (contacts локальны на инстансе; emergency REGISTER на backup — клиентская логика).  
-- Полный клиентский onboarding UI.
+- Anti-spam (check live caller registration) — separate phase after basic stack (`FLEXISIP_KB.md` §11).  
 
-Операционная семантика после установки — в `FLEXISIP_KB.md` и `ADMIN_*.md`.
+- LIME/HFT logs with SIP-identity: rotation maxage ≤ 2 days.
+
+- Redis registrar: only `127.0.0.1` (do not publish outward; Flexisip 2.6 does not support Redis password), named volume + AOF; 6379 closed in UFW and provider security group; check `ss -tlnp | grep 6379` → only `127.0.0.1`.
 
 ---
 
-## 18. Анализ установки Flexisip — результаты проверки (2026-12-15)
+## 17. What is not in this document
 
-### 18.1. Как установлен Flexisip на рабочих инсталляциях
+- Step-by-step names of scripts/paths of specific host repo (they change).  
 
-#### <prod-server> (продакшен)
-- **Способ:** Docker (self-built образы)
-- **Образ:** `xmobile-flexisip:2.6.1-anti-push` (362 MB) — кастомный образ с патчами TrustedInbound + FCM push
-- **Базовый образ:** собирается из GitHub (`github.com/BelledonneCommunications/flexisip`) + Linphone SDK (GitLab)
-- **Dockerfile:** `deploy-<prod-server>/Dockerfile.flexisip-2.6.1-offline` (offline-сборка из pre-assembled source tree)
-- **Запуск:** `docker compose up -d` (compose в `<deploy-path>/xmobile-flexisip/deploy-<prod-server>/`)
-- **Зависимости в контейнере:** Redis :6380, Coturn :3478, conference :6064
-- **Systemd unit:** отсутствует (управление через docker compose)
-- **Конфиг:** `<deploy-path>/xmobile-flexisip/deploy-<prod-server>/flexisip.conf` (bind-mount в контейнер)
-- **Контейнеры:**
+- Building offline conference/Flexisip images on machines without GitLab access.  
+
+- Multi-node Redis failover policy (contacts local to instance; emergency REGISTER on backup — client logic).  
+
+- Full client onboarding UI.
+
+Operational semantics after installation — in `FLEXISIP_KB.md` and `ADMIN_*.md`.
+
+---
+
+## 18. Flexisip installation analysis — check results (2026-12-15)
+
+### 18.1. How Flexisip is installed on working instances
+
+#### <prod-server> (production)
+- **Method:** Docker (self-built images)
+
+- **Image:** `xmobile-flexisip:2.6.1-anti-push` (362 MB) — custom image with TrustedInbound + FCM push patches
+
+- **Base image:** built from GitHub (`github.com/BelledonneCommunications/flexisip`) + Linphone SDK (GitLab)
+
+- **Dockerfile:** `deploy-<prod-server>/Dockerfile.flexisip-2.6.1-offline` (offline build from pre-assembled source tree)
+
+- **Launch:** `docker compose up -d` (compose in `<deploy-path>/xmobile-flexisip/deploy-<prod-server>/`)
+
+- **Container dependencies:** Redis :6380, Coturn :3478, conference :6064
+
+- **Systemd unit:** absent (managed via docker compose)
+
+- **Config:** `<deploy-path>/xmobile-flexisip/deploy-<prod-server>/flexisip.conf` (bind-mount into container)
+
+- **Containers:**
   - `<prod-server>-flexisip` — `xmobile-flexisip:2.6.1-anti-push` (proxy)
   - `<prod-server>-flexisip-redis` — `redis:7-alpine`
   - `<prod-server>-flexisip-conference` — `xmobile-flexisip-conference:1.0`
   - `<prod-server>-stun-coturn` — `coturn/coturn:latest`
-  - `amnezia-awg2` — VPN (не относится к Flexisip)
+  - `amnezia-awg2` — VPN (not related to Flexisip)
 
 #### xrp1 (lab)
-- **Способ:** Docker Compose
-- **Образ:** `xmobile-flexisip:deb-noble303` (356 MB) — из Linphone apt repo (alpha channel)
-- **Compose:** `PLACEHOLDER_DEPLOY_PATH/xmobile/deploy/docker-compose.yml`
-- **Сервисы:** Flexisip proxy, RegEvent :6065, Redis :6379, MariaDB :3307, Coturn :3478
-- **Сборка из исходников:** `build-flexisip-2.6.1-src/` — pre-assembled offline source tree, сборка на workstation с GitLab доступом
+- **Method:** Docker Compose
 
-### 18.2. Доступность источников в РФ (проверка 2026-12-15)
+- **Image:** `xmobile-flexisip:deb-noble303` (356 MB) — from Linphone apt repo (alpha channel)
 
-| Источник | URL | Статус | Примечание |
-|----------|-----|--------|------------|
-| **GitHub** | `github.com/BelledonneCommunications/flexisip` | ✅ Доступен | HTTP 200, clone работает |
-| **Docker Hub** | `registry-1.docker.io` | ✅ Доступен | `docker pull` работает |
-| **GitLab (BC)** | `gitlab.com/belledonne-communications/externals/sofia-sip` | ❌ Заблокирован | Требуется auth, не клонируется |
-| **Linphone APT** | `download.linphone.org` | ❌ Заблокирован | Таймаут, недоступен |
-| **Docker Hub (web)** | `hub.docker.com` | ✅ Доступен | HTTP 200 |
+- **Services:** Flexisip proxy, RegEvent :6065, Redis :6379, MariaDB :3307, Coturn :3478
 
-### 18.3. Итоги проверки источников (2026-12-15)
+- **Build from sources:** `build-flexisip-2.6.1-src/` — pre-assembled offline source tree, build on workstation with GitLab access
 
-#### Docker-образы
-- `etnperlong/flexisip:latest` — 331 MB, бинарник `/usr/local/bin/flexisip`, конфиг `/usr/local/etc/flexisip/flexisip.conf`, включает `flexisip`, `flexisip_cli.py`, `flexisip_pusher`
-- `leelai/flexisip:latest` — 852 MB, бинарник `/opt/belledonne-communications/bin/flexisip`, содержит `flexisip`, `flexisip_cli.py`, `flexisip_monitor.py`, `flexisip_pusher`, `flexisip_serializer`
+### 18.2. Source availability in RF (check 2026-12-15)
 
-#### Сборка из GitHub
-- Clone `github.com/BelledonneCommunications/flexisip` — работает
-- Submodule `linphone-sdk` (публичный) — работает
-- Submodule `sofia-sip` (GitLab BC, приватный) — **недоступен** без auth
-- Вывод: Сборка из GitHub **невозможна** без доступа к приватному GitLab BC
+| Source | URL | Status | Note |
+
+| **GitHub** | `github.com/BelledonneCommunications/flexisip` | ✅ Available | HTTP 200, clone works |
+
+| **Docker Hub** | `registry-1.docker.io` | ✅ Available | `docker pull` works |
+
+| **GitLab (BC)** | `gitlab.com/belledonne-communications/externals/sofia-sip` | ❌ Blocked | Requires auth, cannot clone |
+
+| **Linphone APT** | `download.linphone.org` | ❌ Blocked | Timeout, unavailable |
+
+| **Docker Hub (web)** | `hub.docker.com` | ✅ Available | HTTP 200 |
+
+### 18.3. Source check results (2026-12-15)
+
+#### Docker images
+- `etnperlong/flexisip:latest` — 331 MB, binary `/usr/local/bin/flexisip`, config `/usr/local/etc/flexisip/flexisip.conf`, includes `flexisip`, `flexisip_cli.py`, `flexisip_pusher`
+
+- `leelai/flexisip:latest` — 852 MB, binary `/opt/belledonne-communications/bin/flexisip`, contains `flexisip`, `flexisip_cli.py`, `flexisip_monitor.py`, `flexisip_pusher`, `flexisip_serializer`
+#### Build from GitHub
+- Clone `github.com/BelledonneCommunications/flexisip` — works
+
+- Submodule `linphone-sdk` (public) — works
+
+- Submodule `sofia-sip` (GitLab BC, private) — **unavailable** without auth
+
+- Conclusion: Build from GitHub **impossible** without access to private GitLab BC
 
 #### `apt install bc-flexisip`
-- `download.linphone.org` заблокирован в РФ
+- `download.linphone.org` blocked in RF
 
-### 18.4. Сравнение способов установки
+### 18.4. Comparison of installation methods
 
-| Критерий | Docker (etnperlong) | Docker (leelai) | GitHub-сборка | apt bc-flexisip |
-|----------|---------------------|-----------------|---------------|-----------------|
-| Доступность в РФ | ✅ | ✅ | ❌ (sofia-sip submodule) | ❌ (linphone.org) |
-| Простота | ⭐⭐⭐ | ⭐⭐⭐ | ⭐ (нужен GitLab) | ⭐⭐⭐ (но недоступен) |
-| Размер образа | 331 MB | 852 MB | N/A | N/A |
-| Версия | Последняя (edge) | Последняя | Пингуемая | Пингуемая |
-| Self-built патчи | ❌ | ❌ | ✅ | ❌ |
+| Criterion | Docker (etnperlong) | Docker (leelai) | GitHub-build | apt bc-flexisip |
 
-### 18.5. Рекомендация
+| Availability in RF | ✅ | ✅ | ❌ (sofia-sip submodule) | ❌ (linphone.org) |
 
-**Наиболее универсальный и простой способ установки Flexisip в РФ на сегодня:**
+| Simplicity | ⭐⭐⭐ | ⭐⭐⭐ | ⭐ (needs GitLab) | ⭐⭐⭐ (but unavailable) |
 
-#### Вариант 1: Docker-образ `etnperlong/flexisip:latest` (Рекомендуемый)
+| Image size | 331 MB | 852 MB | N/A | N/A |
 
-**Почему:**
-- ✅ Docker Hub доступен в РФ
-- ✅ Минимальный образ (331 MB vs 852 MB у leelai)
-- ✅ Простая установка: `docker pull` + `docker run`
-- ✅ Содержит flexisip, flexisip_cli.py, flexisip_pusher, конфиг
+| Version | Latest (edge) | Latest | Pinnable | Pinnable |
 
-**Команды установки:**
+| Self-built patches | ❌ | ❌ | ✅ | ❌ |
+
+### 18.5. Recommendation
+
+**Most universal and simple way to install Flexisip in RF today:**
+
+#### Option 1: Docker image `etnperlong/flexisip:latest` (Recommended)
+
+**Why:**
+
+- ✅ Docker Hub available in RF
+
+- ✅ Minimal image (331 MB vs 852 MB for leelai)
+
+- ✅ Simple installation: `docker pull` + `docker run`
+
+- ✅ Contains flexisip, flexisip_cli.py, flexisip_pusher, config
+
+**Installation commands:**
 ```bash
 docker pull etnperlong/flexisip:latest
 
-# Запуск (порт 5060 TCP, 5061 TLS):
+# Launch (port 5060 TCP, 5061 TLS):
 docker run -d \
   --name xmobile-flexisip \
   --network host \
@@ -949,98 +1064,107 @@ docker run -d \
   -v /etc/flexisip/tls:/etc/flexisip/tls:ro \
   etnperlong/flexisip:latest
 
-# Проверка:
+# Check:
 docker logs xmobile-flexisip
 ss -tlnp | grep 506
 ```
 
-#### Вариант 2: Self-built Docker-образ (для продакшена)
+#### Option 2: Self-built Docker image (for production)
 
-Если нужны кастомные патчи (TrustedInbound, FCM push, viaContainsUrlHost):
+If custom patches needed (TrustedInbound, FCM push, viaContainsUrlHost):
 ```bash
-# На workstation с доступом к GitLab BC:
+# On workstation with GitLab BC access:
 cd xmobile-flexisip/deploy-<prod-server>
 docker build -f Dockerfile.flexisip-2.6.1-offline -t xmobile-flexisip:2.6.1-push .
 
-# Скопировать образ на сервер:
+# Copy image to server:
 docker save xmobile-flexisip:2.6.1-push | ssh root@<server> "docker load"
 
-# Запустить:
+# Launch:
 docker run -d --name xmobile-flexisip --network host \
   -v /etc/flexisip/flexisip.conf:/usr/local/etc/flexisip/flexisip.conf:ro \
   -v /etc/flexisip/tls:/etc/flexisip/tls:ro \
   xmobile-flexisip:2.6.1-push
 ```
 
-#### Почему НЕ GitHub-сборка:
-- Submodule `sofia-sip` на GitLab BC приватный → без доступа к GitLab BC сборка невозможна
-- Системная `libsofia-sip-ua-dev` не совместима с CMakeLists.txt (жёсткий `add_subdirectory`)
-- Требует модификации CMakeLists.txt (не поддерживается)
+#### Why NOT GitHub-build:
 
-#### Почему НЕ `apt install bc-flexisip`:
-- `download.linphone.org` заблокирован в РФ (таймаут при подключении)
+- Submodule `sofia-sip` on GitLab BC is private → without GitLab BC access build is impossible
 
-### 18.6. Что нужно для production-установки
+- System `libsofia-sip-ua-dev` not compatible with CMakeLists.txt (hard `add_subdirectory`)
 
-1. **Хост:** Ubuntu 24.04 с Docker
-2. **Образ:** `etnperlong/flexisip:latest` для быстрого старта, self-built `xmobile-flexisip:2.6.1-push` для продакшена
-3. **Конфиг:** `flexisip.conf` (SOCI/MySQL, Registrar/Redis, Router, PushNotification)
-4. **Зависимости:** Redis (registrar), MySQL/MariaDB (SOCI auth), Coturn (STUN/TURN)
-5. **TLS:** Leaf-сертификат с SAN = domain (совпадает с Path/Record-Route)
-6. **FCM Push:** tmpfs + fetch на boot (см. §9 installation.md)
+- Requires CMakeLists.txt modification (not supported)
+#### Why NOT `apt install bc-flexisip`:
+
+- `download.linphone.org` blocked in RF (timeout on connection)
+
+### 18.6. What is needed for production installation
+
+1. **Host:** Ubuntu 24.04 with Docker
+
+2. **Image:** `etnperlong/flexisip:latest` for quick start, self-built `xmobile-flexisip:2.6.1-push` for production
+
+3. **Config:** `flexisip.conf` (SOCI/MySQL, Registrar/Redis, Router, PushNotification)
+
+4. **Dependencies:** Redis (registrar), MySQL/MariaDB (SOCI auth), Coturn (STUN/TURN)
+
+5. **TLS:** Leaf certificate with SAN = domain (matches Path/Record-Route)
+
+6. **FCM Push:** tmpfs + fetch on boot (see §9 installation.md)
 
 ---
 
-## 19. TLS-сертификат (Nginx + Certbot)
+## 19. TLS Certificate (Nginx + Certbot)
 
-Flexisip требует TLS-сертификат с **SAN = domain** (identity-домен пользователя). Без сертификата клиенты не подключатся к SIPS (5061).
+Flexisip requires TLS certificate with **SAN = domain** (user identity-domain). Without certificate clients will not connect to SIPS (5061).
 
-### 19.1. Запрос домена
+### 19.1. Domain request
 
-Запросите у пользователя **identity-домен** (например `sip.example.com` или `example.com`). Домен должен:
-- Иметь **A-запись**, указывающую на IP сервера
-- Быть **доступен по порту 80** (HTTP-01 challenge Certbot)
-- Совпадать с **SAN** в сертификате
+Request from user **identity-domain** (e.g. `sip.example.com` or `example.com`). Domain must:
 
-### 19.2. Установка Nginx + Certbot
+- Have **A-record** pointing to server IP
+
+- Be **available on port 80** (HTTP-01 challenge Certbot)
+
+- Match **SAN** in certificate
+
+### 19.2. Install Nginx + Certbot
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y nginx certbot python3-certbot-nginx
 ```
 
-### 19.3. Получение сертификата
+### 19.3. Obtain certificate
 
 ```bash
-# Let's Encrypt для домена: RSA + цепочка ISRG Root X1
-# (ECDSA-цепочка YE2/Root YE/ISRG X2 не проходит проверку на Android 11 / SolSIP)
-sudo certbot --nginx -d <domain> --non-interactive --agree-tos \
-  --register-unsafely-without-email --key-type rsa --preferred-chain 'ISRG Root X1'
+# Let's Encrypt for domain: RSA + chain ISRG Root X1
+# (ECDSA chain YE2/Root YE/ISRG X2 does not pass check on Android 11 / SolSIP)
 ```
 
-Проверка цепочки: `openssl s_client -connect <domain>:5061 -servername <domain>` — последний issuer должен быть `ISRG Root X1`.
+Chain check: `openssl s_client -connect <domain>:5061 -servername <domain>` — last issuer must be `ISRG Root X1`.
 
-Сертификат будет сохранён в:
-- **Полный цепочечный сертификат:** `/etc/letsencrypt/live/<domain>/fullchain.pem`
-- **Закрытый ключ:** `/etc/letsencrypt/live/<domain>/privkey.pem`
-- **Полный сертификат:** `/etc/letsencrypt/live/<domain>/cert.pem`
+Certificate will be saved to:
+- **Full chain certificate:** `/etc/letsencrypt/live/<domain>/fullchain.pem`
+- **Private key:** `/etc/letsencrypt/live/<domain>/privkey.pem`
+- **Full certificate:** `/etc/letsencrypt/live/<domain>/cert.pem`
 
-### 19.4. Автообновление
+### 19.4. Auto-renewal
 
-Certbot устанавливает systemd timer для автоматического обновления:
+Certbot installs systemd timer for automatic renewal:
 
 ```bash
-# Проверка статуса таймера
+# Check timer status
 systemctl status certbot.timer
 
-# Проверка последнего обновления
+# Check last renewal
 certbot certificates
 ```
 
-Let's Encrypt сертификаты действительны 90 дней, Certbot обновляет за 30 дней до истечения.
+Let's Encrypt certificates are valid for 90 days, Certbot renews 30 days before expiry.
+After certificate renewal, it must be copied to the directory mounted in container,
 
-После обновления сертификата его нужно скопировать в каталог, монтируемый в контейнер,
-и перезапустить Flexisip. Проще всего — deploy-hook Certbot:
+and Flexisip restarted. Easiest — Certbot deploy-hook:
 
 ```bash
 sudo tee /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh >/dev/null <<'EOF'
@@ -1059,10 +1183,10 @@ EOF
 sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/flexisip-tls.sh
 ```
 
-### 19.5. Конфигурация Flexisip
+### 19.5. Flexisip config
+Container mounts `/etc/flexisip/tls:/etc/flexisip/tls:ro` (see `quickstart/04-2-run.md`),
 
-Контейнер монтирует `/etc/flexisip/tls:/etc/flexisip/tls:ro` (см. `quickstart/04-2-run.md`),
-поэтому в `flexisip.conf` указывайте пути **внутри контейнера** — на скопированные сертификаты:
+so in `flexisip.conf` specify paths **inside container** — to copied certificates:
 
 ```ini
 [global]
@@ -1072,29 +1196,29 @@ tls-certificates-file=/etc/flexisip/tls/fullchain.pem
 tls-certificates-private-key=/etc/flexisip/tls/privkey.pem
 ```
 
-xmobile-admin использует те же файлы (`/etc/xmobile/xmobile-admin.env`):
+xmobile-admin uses same files (`/etc/xmobile/xmobile-admin.env`):
 
 ```ini
 TLS_CERT_FILE=/etc/flexisip/tls/fullchain.pem
 TLS_KEY_FILE=/etc/flexisip/tls/privkey.pem
 ```
 
-Ключ должен быть читаем пользователем `xmobile`: `chgrp xmobile /etc/flexisip/tls/privkey.pem && chmod 640 /etc/flexisip/tls/privkey.pem`.
+Key must be readable by `xmobile` user: `chgrp xmobile /etc/flexisip/tls/privkey.pem && chmod 640 /etc/flexisip/tls/privkey.pem`.
 
-### 19.6. Transports (SIPS на 5061)
+### 19.6. Transports (SIPS on 5061)
 
-В Flexisip 2.6 транспорты задаются в `[global]` параметром `transports`:
+In Flexisip 2.6 transports set in `[global]` with `transports` parameter:
 
 ```ini
 [global]
 transports=sip:<domain>:5060;transport=tcp;maddr=* sips:<domain>:5061;maddr=*;tls-verify-incoming=0;tls-verify-outgoing=0
 aliases=<domain> <public-ip> localhost
 ```
+`transports=sip:* sips:*` **do not use**: wildcard makes `Agent::isUs()` true for any address → `482 Loop Detected` on forwarding to foreign domain.
 
-`transports=sip:* sips:*` **не использовать**: wildcard делает `Agent::isUs()` истинным для любого адреса → `482 Loop Detected` при пересылке во внешний домен.
-Отдельных секций `[module::Transports::...]` и параметра `tls-required` в 2.6 нет.
+No separate `[module::Transports::...]` sections and `tls-required` parameter in 2.6.
 
-Запуск контейнера — как в `quickstart/04-2-run.md`, с томом `/etc/flexisip/tls` и `/dev/shm`:
+Container launch — as in `quickstart/04-2-run.md`, with volume `/etc/flexisip/tls` and `/dev/shm`:
 
 ```bash
 docker run -d --name xmobile-flexisip --restart unless-stopped --network host \
@@ -1103,7 +1227,7 @@ docker run -d --name xmobile-flexisip --restart unless-stopped --network host \
   etnperlong/flexisip:latest
 ```
 
-Regevent-сервер (`SUBSCRIBE event:reg` для антиспама PLACEHOLDER_PROD_SERVER) — отдельный контейнер на `:6065`:
+Regevent server (`SUBSCRIBE event:reg` for anti-spam PLACEHOLDER_PROD_SERVER) — separate container on `:6065`:
 
 ```bash
 docker run -d --name xmobile-flexisip-regevent --restart unless-stopped --network host \
@@ -1113,14 +1237,14 @@ docker run -d --name xmobile-flexisip-regevent --restart unless-stopped --networ
 
 ### 19.7. Firewall
 
-Установщик настраивает UFW на шаге 8 (`quickstart/08-0-firewall.md`). Вручную:
+Installer configures UFW at step 8 (`quickstart/08-0-firewall.md`). Manually:
 ```bash
-# SSH — обязательно до enable, чтобы не потерять доступ
+# SSH — required before enable, to not lose access
 sudo ufw allow 22/tcp
-# SIP TCP (plain) и SIPS TLS
+# SIP TCP (plain) and SIPS TLS
 sudo ufw allow 5060/tcp
 sudo ufw allow 5061/tcp
-# HTTP (Certbot; можно закрыть после получения сертификата) и HTTPS (LIME, file-transfer, Admin)
+# HTTP (Certbot; can close after obtaining certificate) and HTTPS (LIME, file-transfer, Admin)
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
 # xmobile-admin
@@ -1132,18 +1256,18 @@ sudo ufw allow 10000:20000/udp
 sudo ufw --force enable
 sudo ufw status numbered
 ```
-На VPS также откройте эти порты в firewall/security group провайдера (Yandex Cloud / AWS / etc.) — изнутри сервера он не настраивается.
+On VPS also open these ports in provider firewall/security group (Yandex Cloud / AWS / etc.) — from inside the server it is not configured.
 
-### 19.8. Проверка
+### 19.8. Verification
 
 ```bash
-# Сертификат валиден
+# Certificate valid
 curl -sI --resolve <domain>:443:<server-ip> https://<domain> | head -5
 
-# Проверка SAN
+# Check SAN
 echo | openssl s_client -connect <domain>:5061 -servername <domain> 2>/dev/null | \
   openssl x509 -noout -text 2>/dev/null | grep -A1 "Subject Alternative Name"
 
-# Flexisip слушает 5061
+# Flexisip listens on 5061
 ss -tlnp | grep 5061
 ```

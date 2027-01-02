@@ -1,7 +1,7 @@
-Шаг 6: Проверка
+Step 6: Check
 
 ```bash
 curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
 ```
 
-Exit code 0 — Admin отвечает HTTPS 200, шаг можно пропустить.
+Exit code 0 — Admin responds with HTTPS 200, step can be skipped.

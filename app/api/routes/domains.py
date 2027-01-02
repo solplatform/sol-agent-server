@@ -7,6 +7,6 @@ router = APIRouter(tags=["Domains"])
 
 @router.get("/domains", response_model=DomainsResponse)
 async def list_domains():
-    """Возвращает список всех доступных доменов."""
+    """Returns a list of all available domains."""
     domains = get_available_domains()
     return DomainsResponse(domains=domains)

@@ -1,10 +1,10 @@
-# Flexisip exchange node — о проекте
+# Flexisip exchange node — About
 
-Сайт: https://solplatform.github.io/
+Site: https://solplatform.github.io/
 
-Проверено на Ubuntu и Debian.
+Tested on Ubuntu and Debian.
 
-Flexisip — открытый SIP/IM-сервер (Belledonne): https://www.flexisip.org , https://github.com/BelledonneCommunications/flexisip
-XMobile / SolPlatform — форк Linphone/Flexisip; клиент Android — форк linphone-android: https://www.linphone.org , https://github.com/BelledonneCommunications/linphone-android
+Flexisip — open SIP/IM server (Belledonne): https://www.flexisip.org , https://github.com/BelledonneCommunications/flexisip
+XMobile / SolPlatform — fork of Linphone/Flexisip; Android client — fork of linphone-android: https://www.linphone.org , https://github.com/BelledonneCommunications/linphone-android
 
-Настраиваем SIP/IM-обменник (Flexisip, Redis, MySQL, Coturn, MediaRelay, TLS, Push FCM, xmobile-admin) и клиент XMobile (Android).
+Configuring SIP/IM exchange node (Flexisip, Redis, MySQL, Coturn, MediaRelay, TLS, Push FCM, xmobile-admin) and XMobile client (Android).

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Валидатор документации доменов (RAG-контракт для установщика).
+"""Domain documentation validator (RAG contract for installer).
 
-Проверяет:
-- отсутствие NUL-байтов в markdown-файлах;
-- отсутствие битых локальных ссылок `[...](path.md)`;
-- каждый файл `domains/<name>/quickstart/*.md`:
-    * ≤ 600 символов (один чанк на файл, чтобы каждый чанк начинался с `Шаг N`);
-    * первая непустая строка начинается с `Шаг N:` (или `# Шаг N:`);
+Checks:
+- no NUL bytes in markdown files;
+- no broken local links `[...](path.md)`;
+- each file `domains/<name>/quickstart/*.md`:
+    * ≤ 600 characters (one chunk per file, so each chunk starts with `Step N`);
+    * first non-empty line starts with `Step N:` (or `# Step N:`);
 - `domains/<name>/00-plan.md`:
-    * без лимита размера: RAG возвращает все чанки файла целиком по порядку (chunk_index);
-    * шаги пронумерованы последовательно 1..N;
-    * число шагов совпадает с числом index-файлов `quickstart/NN-*.md`.
+    * no size limit: RAG returns all chunks of the file in order (chunk_index);
+    * steps are numbered sequentially 1..N;
+    * number of steps matches number of index files `quickstart/NN-*.md`.
 
-Запуск: python scripts/check_domain_docs.py
+Run: python scripts/check_domain_docs.py
 """
 
 import re
@@ -24,7 +24,7 @@ DOMAINS = ROOT / "domains"
 MAX_CHARS = 600
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
-STEP_LINE_RE = re.compile(r"^#{0,3}\s*Шаг\s+\d+(?:\.\d+)?[a-z]?\s*:")
+STEP_LINE_RE = re.compile(r"^#{0,3}\s*(?:Step|Шаг)\s+\d+(?:\.\d+)?[a-z]?\s*:")
 PLAN_STEP_RE = re.compile(r"^(\d+)\.\s+", re.M)
 INDEX_FILE_RE = re.compile(r"^\d{2}-[a-z][a-z-]*\.md$")
 
@@ -68,9 +68,9 @@ def check_domain(domain_dir: Path) -> list[str]:
     qs_dir = domain_dir / "quickstart"
     plan = domain_dir / "00-plan.md"
 
-    # 00-*.md (план, about, diagnostics, research) могут быть любого размера:
-    # RAG возвращает все чанки файла в порядке chunk_index (app/rag/engine.py),
-    # поэтому лимит «один чанк = 600 символов» на них не распространяется.
+    # 00-*.md (plan, about, diagnostics, research) can be any size:
+    # RAG returns all chunks of the file in chunk_index order (app/rag/engine.py),
+    # so the "one chunk = 600 chars" limit does not apply to them.
 
     if plan.exists():
         text = texts.get(plan) or plan.read_text(encoding="utf-8")
@@ -96,7 +96,7 @@ def check_domain(domain_dir: Path) -> list[str]:
             first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
             if not STEP_LINE_RE.match(first):
                 errors.append(
-                    f"{md}: first line must start with 'Шаг N: ...', got {first[:50]!r}"
+                    f"{md}: first line must start with 'Step N: ...', got {first[:50]!r}"
                 )
 
         uninstall_dir = qs_dir / "uninstall"
@@ -111,7 +111,7 @@ def check_domain(domain_dir: Path) -> list[str]:
                 )
                 if not STEP_LINE_RE.match(first):
                     errors.append(
-                        f"{md}: first line must start with 'Шаг N: ...', "
+                        f"{md}: first line must start with 'Step N: ...', "
                         f"got {first[:50]!r}"
                     )
     return errors

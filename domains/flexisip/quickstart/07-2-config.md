@@ -1,4 +1,4 @@
-Шаг 7: Настройка Flexisip
+Step 7: Flexisip configuration
 
 ```bash
 set -euo pipefail

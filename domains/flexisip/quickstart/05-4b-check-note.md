@@ -1,8 +1,8 @@
-Шаг 5: Проверка (рекомендации)
+Step 5: Check (recommendations)
 
-> **Примечание:** Если Coturn уже установлен — не перезаписывайте `turnserver.conf` без бэкапа; проверьте `external-ip` и `listening-port`:
+> **Note:** If Coturn is already installed — do not overwrite `turnserver.conf` without a backup; check `external-ip` and `listening-port`:
 > ```bash
 > sudo cp /etc/turnserver.conf /etc/turnserver.conf.bak
-> # ... вносите изменения ...
+> # ... make changes ...
 > sudo systemctl restart coturn
 > ```

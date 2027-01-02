@@ -1,4 +1,4 @@
-Шаг 2: Инициализация datadir (если удалён/пуст)
+Step 2: Initialize datadir (if deleted/empty)
 
 ```bash
 sudo test -d /var/lib/mysql/mysql || {
@@ -13,4 +13,4 @@ sudo test -d /var/lib/mysql/mysql || {
 }
 ```
 
-Если `/var/lib/mysql` пропал (uninstall): сервис active, только `information_schema`, `CREATE DATABASE` → errno 2.
+If `/var/lib/mysql` is missing (after uninstall): service is active, only `information_schema` exists, `CREATE DATABASE` → errno 2.

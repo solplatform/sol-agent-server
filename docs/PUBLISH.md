@@ -1,49 +1,49 @@
-# Публикация (Two-Repo Model)
+# Publishing (Two-Repo Model)
 
-Проект использует **два репозитория**: приватный (источник истины) и публичный (очищенная копия).
+The project uses **two repositories**: private (source of truth) and public (cleaned copy).
 
-## Репозитории
+## Repositories
 
-| Remote | URL | Доступ | Назначение |
-|--------|-----|--------|------------|
-| **origin** | `github.com:xrpchange/sol-agent-server.git` | Закрытый | Разработка, CI/CD, приватные данные |
-| **solplatform** | `github.com:solplatform/sol-agent-server.git` | Открытый | Публичная документация и код |
+| Remote | URL | Access | Purpose |
+|--------|-----|--------|---------|
+| **origin** | `github.com:xrpchange/sol-agent-server.git` | Private | Development, CI/CD, private data |
+| **solplatform** | `github.com:solplatform/sol-agent-server.git` | Public | Public documentation and code |
 
-## Почему два репозитория?
+## Why two repositories?
 
-**Не можно** использовать один репозиторий с двумя remote:
-- Приватные данные (пароли, ключи, внутренние адреса) попадут в публичный репозиторий
-- Замена на плейсхолдеры постфактум не удалит данные из истории
-- Даже с `git filter-repo` в публичном репозитории останутся старые коммиты
+**Cannot** use one repository with two remotes:
+- Private data (passwords, keys, internal addresses) will end up in the public repository
+- Replacing with placeholders post-factum does not remove data from history
+- Even with `git filter-repo`, old commits will remain in the public repository
 
-**Решение:** два **независимых** репозитория с независимыми историями. Публичный — «очищенная копия».
+**Solution:** two **independent** repositories with independent histories. The public one is a "cleaned copy".
 
-## Схема публикации
+## Publishing Flow
 
 ```
-Приватный репозиторий (xrpchange/sol-agent-server)
+Private repository (xrpchange/sol-agent-server)
     │
     │  git clone git@github.com:xrpchange/sol-agent-server.git
     │
     ▼
-Временная копия (/tmp/sol-agent-server-publish)
+Temporary copy (/tmp/sol-agent-server-publish)
     │
     │  git filter-repo --replace-text /tmp/filter-server.txt \
     │    --replace-message /tmp/filter-server.txt \
     │    --mailmap /tmp/mailmap-server.txt \
     │    --invert-paths --path docs/PUBLISH.md
-    │  (удаляет: IP, hostnames, пути, URL, email авторов, сообщения коммитов, docs/PUBLISH.md)
+    │  (removes: IPs, hostnames, paths, URLs, author emails, commit messages, docs/PUBLISH.md)
     │
     ▼
-Публичный репозиторий (solplatform/sol-agent-server)
+Public repository (solplatform/sol-agent-server)
     │
     │  git push solplatform main --force
 ```
 
-## Замена приватных данных
+## Replacing Private Data
 
-`git-filter-repo --replace-text` по умолчанию трактует строку как **литерал** (регэксп — только с
-префиксом `regex:`), поэтому точки **не экранируются**. Порядок важен: длинные строки раньше коротких
+`git-filter-repo --replace-text` treats strings as **literals** by default (regex only with
+`regex:` prefix), so dots are **not escaped**. Order matters: longer strings before shorter ones
 (`PLACEHOLDER_PROD_SERVER` → `PLACEHOLDER_SCRIPT_DOWNLOAD_URL` → `PLACEHOLDER_PROD_SERVER` → `PLACEHOLDER_PROD_SERVER`):
 
 ```
@@ -61,41 +61,41 @@ PLACEHOLDER_DEV_LAN_IP==>PLACEHOLDER_DEV_LAN_IP
 PLACEHOLDER_DEV_LAN_IP==>PLACEHOLDER_DEV_LAN_IP
 ```
 
-Тот же файл передаётся в `--replace-message` — иначе `PLACEHOLDER_PROD_SERVER` остаётся в **сообщениях
-коммитов**.
+The same file is passed to `--replace-message` — otherwise `PLACEHOLDER_PROD_SERVER` remains in **commit
+messages**.
 
-Авторы/коммиттеры (`--mailmap`, файл `mailmap.txt`) — email `serj@PLACEHOLDER_PROD_SERVER` тоже содержит
-приватный домен:
+Authors/committers (`--mailmap`, file `mailmap.txt`) — email `serj@PLACEHOLDER_PROD_SERVER` also contains
+a private domain:
 
 ```
 Serj <serj@solplatform.pro> <serj@PLACEHOLDER_PROD_SERVER>
 ```
 
-**Приватные данные, которые заменяются:**
-- Локальные IP (`PLACEHOLDER_DEV_LAN_IP`, `PLACEHOLDER_DEV_LAN_IP`)
-- hostname продакшен-сервера (`PLACEHOLDER_PROD_SERVER`, `PLACEHOLDER_SCRIPT_DOWNLOAD_URL`, голое `PLACEHOLDER_PROD_SERVER`, `PLACEHOLDER_PROD_SERVER`)
-- абсолютные пути на сервере (`PLACEHOLDER_DEPLOY_PATH/...`, `PLACEHOLDER_DEPLOY_PATH/...`, `PLACEHOLDER_DEV_PATH/...`)
-- localhost-порты админки (`PLACEHOLDER_ADMIN_HOST`)
-- email авторов коммитов (`serj@PLACEHOLDER_PROD_SERVER` → `Serj <serj@solplatform.pro>`)
+**Private data that gets replaced:**
+- Local IPs (`PLACEHOLDER_DEV_LAN_IP`, `PLACEHOLDER_DEV_LAN_IP`)
+- Production server hostname (`PLACEHOLDER_PROD_SERVER`, `PLACEHOLDER_SCRIPT_DOWNLOAD_URL`, bare `PLACEHOLDER_PROD_SERVER`, `PLACEHOLDER_PROD_SERVER`)
+- Absolute paths on server (`PLACEHOLDER_DEPLOY_PATH/...`, `PLACEHOLDER_DEPLOY_PATH/...`, `PLACEHOLDER_DEV_PATH/...`)
+- Admin panel localhost ports (`PLACEHOLDER_ADMIN_HOST`)
+- Commit author emails (`serj@PLACEHOLDER_PROD_SERVER` → `Serj <serj@solplatform.pro>`)
 
-**Остаётся** (публичная информация):
-- Документация по установке Flexisip
-- Код приложения (`app/`)
-- Скрипты индексации
-- Примеры конфигов (`.env.example`)
+**Remains** (public information):
+- Flexisip installation documentation
+- Application code (`app/`)
+- Indexing scripts
+- Config examples (`.env.example`)
 
-`docs/PUBLISH.md` хранится **в приватном репозитории** (как в `sol-agent`), но в публичный не попадает:
-при фильтрации исключается через `--invert-paths --path docs/PUBLISH.md` (см. §«Ручная публикация»).
+`docs/PUBLISH.md` is stored **in the private repository** (like in `sol-agent`), but does not end up in the public one:
+during filtering it is excluded via `--invert-paths --path docs/PUBLISH.md` (see §"Manual publishing").
 
-## Ручная публикация (проверено 2026-12-25)
+## Manual Publishing (verified 2026-12-25)
 
 ```bash
-# 1. Клон приватного репозитория
+# 1. Clone private repository
 cd /tmp && rm -rf sol-agent-server-publish
 git clone git@github.com:xrpchange/sol-agent-server.git sol-agent-server-publish
 cd sol-agent-server-publish
 
-# 2. Подстановки + mailmap (литералы, без экранирования точек)
+# 2. Substitutions + mailmap (literals, no dot escaping)
 cat > /tmp/filter-server.txt <<'EOF'
 PLACEHOLDER_PROD_SERVER==>PLACEHOLDER_PROD_SERVER
 PLACEHOLDER_SCRIPT_DOWNLOAD_URL==>PLACEHOLDER_SCRIPT_DOWNLOAD_URL
@@ -112,67 +112,67 @@ PLACEHOLDER_DEV_LAN_IP==>PLACEHOLDER_DEV_LAN_IP
 EOF
 printf 'Serj <serj@solplatform.pro> <serj@PLACEHOLDER_PROD_SERVER>\n' > /tmp/mailmap-server.txt
 
-# 3. Фильтрация (docs/PUBLISH.md остаётся только в приватном)
+# 3. Filtering (docs/PUBLISH.md stays only in private)
 git filter-repo --refs refs/heads/main \
   --replace-text /tmp/filter-server.txt \
   --replace-message /tmp/filter-server.txt \
   --mailmap /tmp/mailmap-server.txt \
   --invert-paths --path docs/PUBLISH.md --force
 
-# 4. Проверка: дерево + вся история + авторы + сообщения
+# 4. Verification: tree + full history + authors + messages
 grep -rnIE 'PLACEHOLDER_PROD_SERVER|khasanov|/home/server|/home/serj|192\.168\.1\.34|192\.168\.1\.187' . --exclude-dir=.git | head
 git grep -I -l -i 'PLACEHOLDER_PROD_SERVER' $(git rev-list refs/heads/main) -- | head
 git --no-pager log --format='%an <%ae>|%cn <%ce>|%s' | grep -iE 'PLACEHOLDER_PROD_SERVER|192\.168|/home/' | head
 
-# 5. Push в публичный репозиторий
+# 5. Push to public repository
 git remote add solplatform git@github-solplatform:solplatform/sol-agent-server.git
 git push --force solplatform main
 ```
 
-Тегов в публичном `sol-agent-server` нет (проверено 2026-12-25); если появятся — их нужно
-переписывать отдельно из клона публичного репозитория (как в `sol-agent/docs/PUBLISH.md`
-§«Теги и релизы»).
+Tags are absent in public `sol-agent-server` (verified 2026-12-25); if they appear — they need
+to be rewritten separately from a clone of the public repository (as in `sol-agent/docs/PUBLISH.md`
+§"Tags and releases").
 
-## Токен для GitHub API
+## GitHub API Token
 
-SSH-ключом (`github-solplatform`) ruleset/релизы не настроить — для API нужен PAT. Хранить в
-`~/.github_token` (`chmod 600`, в команды не вставлять:
+A PAT is needed for the GitHub API — SSH key (`github-solplatform`) cannot configure rulesets/releases. Store in
+`~/.github_token` (`chmod 600`, do not insert into commands:
 `export GH_TOKEN="$(tr -d '\r\n' < ~/.github_token)"`).
-Токен аккаунта `solplatform` действует на все его репозитории (`sol-agent-server`, `solagent`, `solsips-android`).
+The `solplatform` account token applies to all its repositories (`sol-agent-server`, `solagent`, `solsips-android`).
 
-- **fine-grained**: Repository access = **All repositories** (или Only select repositories → нужный
-  репозиторий), Repository permissions → **Contents: Read and write** (ассеты релизов) и
-  **Administration: Read and write** (rulesets). Пресет **«Public repositories (read-only)»** не подходит:
-  GitHub жёстко фиксирует read-only, и раздела с правами в UI нет — симптомы:
+- **fine-grained**: Repository access = **All repositories** (or Only select repositories → the needed
+  repository), Repository permissions → **Contents: Read and write** (release assets) and
+  **Administration: Read and write** (rulesets). Preset **"Public repositories (read-only)"** does not work:
+  GitHub hard-codes read-only, and there is no permissions section in the UI — symptoms:
   `x-accepted-github-permissions: allows_permissionless_access=true`, `GET /user/keys` → 403,
-  `403 Resource not accessible by personal access token` на записи.
-- **classic**: scope `repo` (ссылка с предзаполненным scope:
+  `403 Resource not accessible by personal access token` on write.
+- **classic**: scope `repo` (link with pre-filled scope:
   `https://github.com/settings/tokens/new?scopes=repo&description=solplatform-tools`).
 
-Проверка: `gh api user --jq .login` → `solplatform`; запросы `rulesets` (создание/список) и
-`gh release upload` не должны давать 403. У токена есть срок действия — после истечения API начнёт
-отвечать 401/403.
+Verification: `gh api user --jq .login` → `solplatform`; requests for `rulesets` (create/list) and
+`gh release upload` should not return 403. The token has an expiration — after expiration the API will
+start responding with 401/403.
 
-Проверено 2026-12-27 на `solplatform/solagent`: с этим токеном прошли заливка ассета
-`solagent-windows-x64.zip` в релиз `v1.0.4` и правка описания релиза (`gh release upload/edit`).
+Verified 2026-12-27 on `solplatform/solagent`: with this token, asset upload
+`solagent-windows-x64.zip` to release `v1.0.4` and editing the release description (`gh release upload/edit`) succeeded.
 
-## Защита ветки `main` (GitHub)
+## Branch `main` Protection (GitHub)
 
-GitHub предлагает защитить `main` («Your main branch isn't protected»). Защищать стоит, но так, чтобы
-не сломать публикацию: §«Ручная публикация» делает `git push --force solplatform main`; защита с
-блокировкой force-push без bypass его отклонит.
+GitHub offers to protect `main` ("Your main branch isn't protected"). Protection is needed, but in a way that
+does not break publishing: §"Manual publishing" does `git push --force solplatform main`; protection with
+force-push blocking without bypass will reject it.
 
-Рекомендуется **ruleset с bypass владельца** (Settings → Rules → Rulesets → New branch ruleset):
+Recommended: **ruleset with owner bypass** (Settings → Rules → Rulesets → New branch ruleset):
 
 - Target branches: `main` (`refs/heads/main`);
 - Rules: **Restrict deletions**, **Block force pushes** (`deletion`, `non_fast_forward`);
-- Bypass list: пользователь-владелец `solplatform` (id `37609645`).
+- Bypass list: owner user `solplatform` (id `37609645`).
 
-`solplatform` — личный аккаунт (не организация), поэтому `OrganizationAdmin` в bypass не подходит
-(«not applicable for personal repositories») — используется `User`. Ruleset — про ветки; теги
-(`refs/tags/*`) он не трогает.
+`solplatform` is a personal account (not an organization), so `OrganizationAdmin` in bypass does not work
+("not applicable for personal repositories") — use `User`. Ruleset is for branches; tags
+(`refs/tags/*`) are not affected.
 
-Через API (PAT с правом на администрирование репозитория):
+Via API (PAT with repository admin permission):
 
 ```bash
 curl -sS -X POST \
@@ -191,88 +191,88 @@ curl -sS -X POST \
   }'
 ```
 
-Тот же ruleset — для `solplatform/solsips-android` и `solplatform/solagent`.
+The same ruleset — for `solplatform/solsips-android` and `solplatform/solagent`.
 
-## Проверка после публикации
+## Post-Publishing Verification
 
 ```bash
-# Свежий клон с GitHub — ничего приватного
+# Fresh clone from GitHub — no private data
 rm -rf /tmp/solserver-verify
 git clone -q https://github.com/solplatform/sol-agent-server.git /tmp/solserver-verify
 cd /tmp/solserver-verify
-git grep -I -l -i 'PLACEHOLDER_PROD_SERVER' $(git rev-list --all) -- | head        # должно быть пусто
-git --no-pager log --all --format='%ae %ce %s' | grep -i 'PLACEHOLDER_PROD_SERVER' | head  # пусто
+git grep -I -l -i 'PLACEHOLDER_PROD_SERVER' $(git rev-list --all) -- | head        # should be empty
+git --no-pager log --all --format='%ae %ce %s' | grep -i 'PLACEHOLDER_PROD_SERVER' | head  # empty
 curl -s https://raw.githubusercontent.com/solplatform/sol-agent-server/main/domains/flexisip/quickstart/09-1-chat.md | sed -n '3,4p'
 ```
 
-## Автоматизация (в будущем)
+## Automation (future)
 
-Возможна настройка **GitHub Actions** в приватном репозитории:
-1. Триггер — пуш в `main` приватного репозитория
-2. Запуск `git filter-repo` с `filter-replacements.txt`
-3. Push отфильтрованной истории в публичный репозиторий
+**GitHub Actions** can be set up in the private repository:
+1. Trigger — push to `main` of the private repository
+2. Run `git filter-repo` with `filter-replacements.txt`
+3. Push filtered history to the public repository
 
-**Требует:** деплой-ключ с доступом к обоим репозиториям и хранение токенов в GitHub Secrets.
+**Requires:** deploy key with access to both repositories and token storage in GitHub Secrets.
 
-## Разработка и публикация RAG: локально → прод
+## RAG Development and Publishing: Local → Production
 
-**Все изменения делаются и проверяются ЛОКАЛЬНО** — код (`app/`, `engine.py`), доки
-(`domains/`), индексация. На прод-сервер (xrp1) — только **публикация** уже проверенного
-результата: `git pull` + копирование `chroma_db` (+ рестарт API, если менялся код).
-Не редактировать доки/код прямо на проде и не переиндексировать там — это медленно
-(эмбеддинги `bge-m3` на CPU: ~4–5 минут на домен `flexisip`) и приводит к расхождению
-локальной и продовой версий.
+**All changes are made and verified LOCALLY** — code (`app/`, `engine.py`), docs
+(`domains/`), indexing. To the production server (xrp1) — only **publish** the already verified
+result: `git pull` + copy `chroma_db` (+ restart API if code changed).
+Do not edit docs/code directly on production and do not reindex there — it is slow
+(embeddings `bge-m3` on CPU: ~4–5 minutes per domain `flexisip`) and leads to divergence
+between local and production versions.
 
-### Два бэкенда (важно не путать)
+### Two backends (important not to confuse)
 
-| Кто | URL | Процесс |
+| Who | URL | Process |
 |-----|-----|---------|
-| **prod** (release APK) | `https://api.solplatform.pro/api/chat` | xrp1 nginx → `127.0.0.1:8002`, systemd-юнит `solagent.service` |
-| **dev** (debug APK/desktop) | `https://dev.solplatform.pro/api/chat` | xrp1 nginx → `PLACEHOLDER_DEV_LAN_IP:8000` (локальный `start-dev.sh`) |
+| **prod** (release APK) | `https://api.solplatform.pro/api/chat` | xrp1 nginx → `127.0.0.1:8002`, systemd-unit `solagent.service` |
+| **dev** (debug APK/desktop) | `https://dev.solplatform.pro/api/chat` | xrp1 nginx → `PLACEHOLDER_DEV_LAN_IP:8000` (local `start-dev.sh`) |
 
-`uvicorn` **не перечитывает Python-код на ходу** — после правок `app/`/`engine.py`
-перезапускать нужно и прод-процесс (при деплое), и локальный dev-процесс. Иначе
-получается «БД новая, а код в памяти старый»: например, без нового regex движок
-не разворачивает шаг и отдаёт обрезанный top-k.
+`uvicorn` **does not re-read Python code on the fly** — after changes to `app/`/`engine.py`,
+both the production process (on deploy) and the local dev process need to be restarted. Otherwise
+you get "new DB, old code in memory": for example, without the new regex the engine
+does not expand steps and returns a truncated top-k.
 
-### Порядок
+### Procedure
 
 ```bash
-# 1. ЛОКАЛЬНО: правки в репозитории + валидация доков
+# 1. LOCAL: changes in repo + docs validation
 cd PLACEHOLDER_DEV_PATH/Projects/sol-agent-server
 git pull
-python3 scripts/check_domain_docs.py domains/flexisip   # лимит 600 симв. quickstart, шаги 1..N, ссылки
+python3 scripts/check_domain_docs.py domains/flexisip   # 600 char limit for quickstart, steps 1..N, links
 
-# 2. ЛОКАЛЬНО: коммит и push
+# 2. LOCAL: commit and push
 git add -A && git commit -m '...' && git push origin main
 
-# 3. ЛОКАЛЬНО: собрать индекс (verify не нужен)
+# 3. LOCAL: build index (verify not needed)
 .venv/bin/python scripts/index_domain.py --domain flexisip --skip-verify
 
-# 4. PROD: git pull (нужен: движок шагов читает quickstart/NN-*.md с диска, а не из Chroma)
+# 4. PROD: git pull (needed: step engine reads quickstart/NN-*.md from disk, not from Chroma)
 ssh PLACEHOLDER_PROD_SERVER 'cd PLACEHOLDER_DEPLOY_PATH/Projects/sol-agent-server && git pull -q'
 
-# 5. PROD: скопировать chroma_db во временный каталог и атомарно подменить
+# 5. PROD: copy chroma_db to a temp directory and atomically swap
 rsync -a --delete domains/flexisip/chroma_db/ \
   PLACEHOLDER_PROD_SERVER:PLACEHOLDER_DEPLOY_PATH/Projects/sol-agent-server/domains/flexisip/chroma_db.tmp/
 ssh PLACEHOLDER_PROD_SERVER 'cd PLACEHOLDER_DEPLOY_PATH/Projects/sol-agent-server/domains/flexisip && \
   rm -rf chroma_db.old && mv chroma_db chroma_db.old && mv chroma_db.tmp chroma_db'
 
-# 6. Рестарт API — ТОЛЬКО если менялся код (app/, engine.py):
-#    PROD (xrp1): API работает под systemd-юнитом solagent.service (Restart=always, :8002).
-#    НЕ запускать второй uvicorn вручную на 8002 — он займёт порт, и systemd уйдёт
-#    в цикл рестартов («Запуск SolAgent/Остановка приложения» в logs/app.log).
+# 6. Restart API — ONLY if code changed (app/, engine.py):
+#    PROD (xrp1): API runs under systemd-unit solagent.service (Restart=always, :8002).
+#    DO NOT start a second uvicorn manually on 8002 — it will take the port, and systemd will go
+#    into a restart loop ("Starting SolAgent/Stopping application" in logs/app.log).
 ssh PLACEHOLDER_PROD_SERVER 'sudo systemctl restart solagent && systemctl is-active solagent'
-#    DEV (локально, :8000) — user-юнит sol-agent.service
-#    (~/.config/systemd/user/sol-agent.service, Restart=always, тот же uvicorn на :8000).
-#    Перезапуск: systemctl --user restart sol-agent.service
-#    НЕ запускать рядом ./start-dev.sh / nohup uvicorn на :8000: он займёт порт, и user-юнит
-#    уйдёт в цикл рестартов (проверено 2026-12-26: 7500+ рестартов, в logs/app.log пары
-#    «Запуск SolAgent/Остановка приложения» каждые ~6 с, в journal — «address already in use»),
-#    а debug-сборка будет получать старые ответы из памяти «осиротевшего» процесса.
+#    DEV (local, :8000) — user-unit sol-agent.service
+#    (~/.config/systemd/user/sol-agent.service, Restart=always, same uvicorn on :8000).
+#    Restart: systemctl --user restart sol-agent.service
+#    DO NOT run ./start-dev.sh / nohup uvicorn next to it on :8000: it will take the port, and the user-unit
+#    will go into a restart loop (verified 2026-12-26: 7500+ restarts, in logs/app.log pairs
+#    "Starting SolAgent/Stopping application" every ~6s, in journal — "address already in use"),
+#    and the debug build will receive old answers from memory from the "orphaned" process.
 systemctl --user restart sol-agent.service && systemctl --user is-active sol-agent.service
 
-# 7. Проверка на ОБОИХ бэкендах (запрос установщика для шага 1 → 5 файлов шага):
+# 7. Verification on BOTH backends (installer query for step 1 → 5 step files):
 for u in https://api.solplatform.pro/api/chat http://127.0.0.1:8000/api/chat; do
   curl -sS -X POST "$u" -H 'Content-Type: application/json' \
     -d '{"domain":"flexisip","question":"shell commands 01- quickstart Docker","k":10}' \
@@ -280,15 +280,15 @@ for u in https://api.solplatform.pro/api/chat http://127.0.0.1:8000/api/chat; do
 done
 ```
 
-Что важно:
-- **`git pull` на проде всё равно нужен** даже при копировании БД: движок для шагов
-  читает список файлов шага с диска (`quickstart/NN-*.md`), а не из Chroma.
-- **Подмена `chroma_db` подхватывается на горячую** (`engine.py` сбрасывает кэш Chroma
-  по stamp файла `chroma.sqlite3`) — рестарт API нужен только из-за изменения кода.
-- **Локальный dev-бэкенд** (`:8000`, user-юнит `sol-agent.service`) — тоже живой процесс; после правок
-  кода его надо перезапускать (`systemctl --user restart sol-agent.service`), иначе debug-сборка
-  приложения (`dev.solplatform.pro`) будет получать старые ответы при новой БД.
-  Не поднимать рядом второй uvicorn (`start-dev.sh`/`nohup`) — см. «Известные проблемы» в
-  `PROJECT.md` («Цикл рестартов uvicorn»).
-- Перед коммитом доков: `python scripts/check_domain_docs.py domains/flexisip` (лимит
-  600 символов на файл в `quickstart/`, шаги плана 1..N, живые ссылки).
+Important:
+- **`git pull` on production is still needed** even when copying the DB: the step engine
+  reads the list of step files from disk (`quickstart/NN-*.md`), not from Chroma.
+- **Swapping `chroma_db` is picked up live** (`engine.py` resets Chroma cache
+  by `chroma.sqlite3` file stamp) — API restart is needed only due to code changes.
+- **Local dev backend** (`:8000`, user-unit `sol-agent.service`) — also a live process; after code
+  changes it needs to be restarted (`systemctl --user restart sol-agent.service`), otherwise the debug build
+  of the application (`dev.solplatform.pro`) will receive old answers with a new DB.
+  Do not start a second uvicorn next to it (`start-dev.sh`/`nohup`) — see "Known issues" in
+  `PROJECT.md` ("Uvicorn restart loop").
+- Before committing docs: `python scripts/check_domain_docs.py domains/flexisip` (600
+  character limit per file in `quickstart/`, plan steps 1..N, live links).

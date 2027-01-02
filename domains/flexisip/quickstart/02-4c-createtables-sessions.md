@@ -1,4 +1,4 @@
-Шаг 2: Создание таблиц (admin_sessions)
+Step 2: Create Tables (admin_sessions)
 
 ```bash
 sudo mysql xmobile_sip <<'SQL'

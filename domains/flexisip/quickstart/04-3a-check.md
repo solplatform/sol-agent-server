@@ -1,8 +1,8 @@
-Шаг 4: Проверка
+Step 4: Check
 
 ```bash
 sudo docker logs xmobile-flexisip 2>&1 | tail -n 50
-# ожидать старт Agent / Listening, без fatal SOCI
+# expect Agent start / Listening, no fatal SOCI errors
 ```
 
-Лог для проверки; статус шага подтверждает `checkCommand` (контейнер `running`).
+Log for verification; step status is confirmed by `checkCommand` (container `running`).

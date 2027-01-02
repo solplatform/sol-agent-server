@@ -1,6 +1,6 @@
-Шаг 5: Конфигурация TURN
+Step 5: TURN Configuration
 
-Режим `<server-mode>`: `vps` — `<public-ip>` (IPv4 или домен, резолвится); `nat` — `<public-ip>/<private-ip>`.
+Mode `<server-mode>`: `vps` — `<public-ip>` (IPv4 or domain, resolvable); `nat` — `<public-ip>/<private-ip>`.
 
 ```bash
 set -e

@@ -1,4 +1,4 @@
-Шаг 9: LIME — исходники (github.com/solplatform/xmobile-lime)
+Step 9: LIME — source code (github.com/solplatform/xmobile-lime)
 
 ```bash
 curl -fsSL -o /tmp/lime.tgz https://github.com/solplatform/xmobile-lime/archive/refs/heads/main.tar.gz

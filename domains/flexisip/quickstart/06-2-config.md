@@ -1,6 +1,6 @@
-Шаг 6: Конфигурация
+Step 6: Configuration
 
-Env-файл `/etc/xmobile/xmobile-admin.env`:
+Env file `/etc/xmobile/xmobile-admin.env`:
 
 ```bash
 sudo mkdir -p /etc/xmobile
@@ -13,4 +13,4 @@ TLS_KEY_FILE=/etc/flexisip/tls/privkey.pem
 EOF
 sudo chmod 600 /etc/xmobile/xmobile-admin.env
 ```
-`<flexisip-password>` — пароль MySQL-пользователей; TLS — те же файлы, что у Flexisip.
+`<flexisip-password>` — MySQL user password; TLS — same files as Flexisip.

@@ -1,4 +1,4 @@
-Шаг 9: LIME — конфиг (3/4)
+Step 9: LIME — config (3/4)
 
 ```bash
 sudo tee -a /etc/xmobile-lime/lime-server.conf >/dev/null <<EOF

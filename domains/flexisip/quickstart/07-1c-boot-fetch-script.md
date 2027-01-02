@@ -1,4 +1,4 @@
-Шаг 7: Скрипт boot-fetch ключа
+Step 7: boot-fetch key script
 
 ```bash
 sudo tee /usr/local/sbin/fetch-firebase-key.sh >/dev/null <<'EOF'
@@ -16,4 +16,4 @@ EOF
 sudo chmod 700 /usr/local/sbin/fetch-firebase-key.sh
 ```
 
-Ретраи ждут admin до 120 с; после ключа — restart Flexisip.
+Retries wait for admin up to 120s; after key — restart Flexisip.

@@ -1,4 +1,4 @@
-Шаг 7: Systemd unit boot-fetch ключа
+Step 7: Systemd unit for boot-fetch key
 
 ```bash
 sudo tee /etc/systemd/system/flexisip-fetch-firebase.service >/dev/null <<'EOF'

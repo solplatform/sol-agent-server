@@ -1,28 +1,28 @@
-# xmobile-admin — модель данных и права
+# xmobile-admin — data model and permissions
 
-> Admin API + MySQL `xmobile_sip` для дерева абонентов/админов. Flexisip SOCI читает пароли из той же таблицы. Каталог DNS — авторитет по лимиту аккаунтов домена.
+> Admin API + MySQL `xmobile_sip` for subscriber/admin tree. Flexisip SOCI reads passwords from the same table. Catalog DNS — authority on domain account limit.
 
-Связанные файлы KB: `ADMIN_API.md`, `ADMIN_GEO.md`, `ADMIN_OPS.md`.
+Related KB files: `ADMIN_API.md`, `ADMIN_GEO.md`, `ADMIN_OPS.md`.
 
 ---
 
-## 1. Роли
+## 1. Roles
 
-| Роль | SIP Digest | Admin API |
+| Role | SIP Digest | Admin API |
 |------|------------|-----------|
-| **subscriber** | да | нет |
-| **admin** | да | да (меню в клиенте, если `/v1/admin/me` вернул admin) |
+| **subscriber** | yes | no |
+| **admin** | yes | yes (menu in client, if `/v1/admin/me` returned admin) |
 
-Отдельного enum `super_admin` нет. «Супер»-поведение = флаг **`can_grant_admin_create`**: админ может создавать других админов **и** выдавать им право создавать админов.
+No separate `super_admin` enum. "Super" behavior = **`can_grant_admin_create`** flag: admin can create other admins **and** grant them the right to create admins.
 
-Флаги на `accounts`:
+Flags on `accounts`:
 
-- `can_create_admins` — может создавать дочерних админов;
-- `can_grant_admin_create` — может выставлять `can_create_admins` у дочерних.
+- `can_create_admins` — can create child admins;
+- `can_grant_admin_create` — can set `can_create_admins` on children.
 
 ---
 
-## 2. Ветки (`owner_id`)
+## 2. Branches (`owner_id`)
 
 ```
 root (owner_id NULL, can_create_admins=1, can_grant_admin_create=1)
@@ -32,102 +32,102 @@ root (owner_id NULL, can_create_admins=1, can_grant_admin_create=1)
  └── admin B
 ```
 
-- Создание subscriber/admin: `owner_id` = действующий админ, либо явный `owner_id` (другой админ **в ветке** актёра — когда UI создаёт на вложенном уровне).
-- Удаление / demote / смена прав: цель только **потомок** в ветке актёра, никогда снаружи.
-- Root через API **не** удаляется.
+- Create subscriber/admin: `owner_id` = active admin, or explicit `owner_id` (another admin **in actor's branch** — when UI creates at nested level).
+- Delete / demote / change rights: target only **descendant** in actor's branch, never outside.
+- Root via API **is not** deleted.
 
-UI дерева грузит **один уровень** за раз (`GET /v1/admin/children`), не полное рекурсивное дерево.
+Tree UI loads **one level** at a time (`GET /v1/admin/children`), not full recursive tree.
 
 ---
 
-## 3. Квоты админа
+## 3. Admin quotas
 
-`subscriber_quota` ограничивает число аккаунтов **во всём поддереве** админа (все глубины) плюс ещё незаполненную ёмкость, зарезервированную прямым дочерним админам. Считаются и admin, и subscriber. `NULL` = без лимита.
+`subscriber_quota` limits the number of accounts **in the entire subtree** of the admin (all depths) plus unutilized capacity reserved by direct child admins. Both admin and subscriber count. `NULL` = unlimited.
 
-Определения:
+Definitions:
 
-| Метрика | Смысл |
+| Metric | Meaning |
 |---------|--------|
-| **used** (`subscriber_count`) | все не-удалённые **потомки** рекурсивно по `owner_id`, не только прямые дети |
-| **allocated** (`allocated_subscriber_quota`) | по **прямым** дочерним админам: сумма `max(0, child.quota − used_under_child)` — остаток зарезервированной ёмкости |
+| **used** (`subscriber_count`) | all non-deleted **descendants** recursively by `owner_id`, not only direct children |
+| **allocated** (`allocated_subscriber_quota`) | by **direct** child admins: sum of `max(0, child.quota − used_under_child)` — remaining reserved capacity |
 | **left** | quota − used |
 | **free** | quota − used − allocated |
 
-Считать used/allocated только по верхнему уровню (прямые дети) **нельзя**: глубокие узлы под дочерними админами должны входить, иначе remainders родителя врут.
+Counting used/allocated only at the top level (direct children) **is not possible**: deep nodes under child admins must be included, otherwise parent remainders are wrong.
 
-**Unlimited:** выдать ребёнку `NULL` / `clear_quota` может только актёр, у которого самого `subscriber_quota` is NULL. Иначе `403` / `unlimited_quota_forbidden`.
+**Unlimited:** granting child `NULL` / `clear_quota` is only possible if the actor itself has `subscriber_quota` is NULL. Otherwise `403` / `unlimited_quota_forbidden`.
 
-Создание аккаунта или выдача/поднятие квоты ребёнку сверх **free** родителя → `409` / `subscriber quota exceeded`.
+Creating an account or granting/raising child quota beyond parent **free** → `409` / `subscriber quota exceeded`.
 
-В UI: used / limit / remainders; поле квоты всегда при create/edit admin; контрол «unlimited» — только если залогиненный админ сам unlimited.
+In UI: used / limit / remainders; quota field always present on create/edit admin; "unlimited" control — only if logged-in admin is themselves unlimited.
 
-Опционально: `comment` (VARCHAR 512) — заметка, видна всем админам, у которых аккаунт в ветке. Flexisip не использует.
+Optional: `comment` (VARCHAR 512) — note, visible to all admins who have the account in their branch. Flexisip does not use it.
 
 ---
 
-## 4. Лимит домена (`max_accounts`)
+## 4. Domain limit (`max_accounts`)
 
-Лицензионный потолок аккаунтов домена живёт в **каталоге** (`domain_records.max_accounts`), не в MySQL Admin.
+License ceiling for domain accounts lives in the **catalog** (`domain_records.max_accounts`), not in MySQL Admin.
 
-- **Каталоговый** домен (есть строка в `domain_records`): Admin **всегда** проверяет account-quota у каталога (`managed:true`).
-- **Обычный** домен (`managed:false`, строки нет): лимитов пользователей **нет**.
-- Каталог не настроен/недоступен → fallback `max_accounts=9999` (не `503`).
-- `max_accounts <= 0` → без ограничения.
-- Кэш account-quota на стороне Admin: **1 час**.
+- **Catalog** domain (has row in `domain_records`): Admin **always** checks account-quota at catalog (`managed:true`).
+- **Regular** domain (`managed:false`, no row): **no** user limits.
+- Catalog not configured/unavailable → fallback `max_accounts=9999` (not `503`).
+- `max_accounts <= 0` → no limit.
+- Account-quota cache on Admin side: **1 hour**.
 
-**Вложенность на уровне домена:** квота подадмина — часть квоты вышестоящего и **не суммируется** линейно по всем админам. Доменную «экспозицию» растят только:
+**Nesting at domain level:** subadmin quota — part of parent quota and **does not** sum linearly across all admins. Domain "exposure" grows only from:
 
-- **topmost** конечные квоты (нет конечной квоты выше по дереву) — каждая даёт `1 + quota` (сам админ + места под ним);
-- аккаунты вне конечных квот (бесконечные ветки) — по 1 за аккаунт.
+- **topmost** final quotas (no final quota higher in tree) — each gives `1 + quota` (admin itself + slots under it);
+- accounts outside final quotas (infinite branches) — 1 per account.
 
-Создание/поднятие квоты **внутри** конечной ветки домен-лимит не трогает (только free родителя). `409 domain_account_limit` — когда операция **увеличивает** доменную экспозицию выше `max_accounts` или фактическое число аккаунтов упирается в лицензию.
+Creating/raising quota **within** a final branch does not touch domain limit (only parent free). `409 domain_account_limit` — when operation **increases** domain exposure above `max_accounts` or actual account count hits the license.
 
-Список существующих аккаунтов квотами **не скрывается** (квота про рост, не про видимость).
+Existing account list is **not hidden** by quotas (quota is about growth, not visibility).
 
-| Ситуация | List | Create / grant |
+| Situation | List | Create / grant |
 |----------|------|----------------|
-| каталог активен, операция не растёт за лимит | normal | normal |
-| операция увеличивает экспозицию домена выше `max_accounts` | normal | `409 domain_account_limit` (+ `domain`, `max_accounts`, `current`, `projected`) |
-| каталоговый домен неактивен | empty `accounts` | `403 domain_disabled` |
-| каталог недоступен / ошибка | normal (fallback 9999) | normal до 9999; выше `409 domain_account_limit` |
-| обычный домен (`managed:false`) | normal | normal (без лимитов) |
+| catalog active, operation does not grow over limit | normal | normal |
+| operation increases domain exposure above `max_accounts` | normal | `409 domain_account_limit` (+ `domain`, `max_accounts`, `current`, `projected`) |
+| catalog domain inactive | empty `accounts` | `403 domain_disabled` |
+| catalog unavailable / error | normal (fallback 9999) | normal up to 9999; above `409 domain_account_limit` |
+| regular domain (`managed:false`) | normal | normal (no limits) |
 
-Стабильные коды для клиента: `domain_account_limit`, `domain_disabled`, `domain_quota_check_failed`.
+Stable codes for client: `domain_account_limit`, `domain_disabled`, `domain_quota_check_failed`.
 
-Секрет доступа к каталогу — **тот же** register-env узла, что у Flexisip (не дублировать hash в env Admin).
+Catalog access secret — **same** node register-env as Flexisip (do not duplicate hash in Admin env).
 
 ---
 
-## 5. Схема MySQL (суть)
+## 5. MySQL schema (essence)
 
-БД: `xmobile_sip` (utf8mb4).
+DB: `xmobile_sip` (utf8mb4).
 
 ### `accounts`
 
-Одна SIP-идентичность `login@domain`.
+One SIP identity `login@domain`.
 
-| Поле | Назначение |
+| Field | Purpose |
 |------|------------|
 | `domain`, `login` | UNIQUE `(login, domain)` |
-| `password` | HA1 hex (MD5 Digest) или cleartext при `algorithm=CLRTXT`; max 128 |
+| `password` | HA1 hex (MD5 Digest) or cleartext at `algorithm=CLRTXT`; max 128 |
 | `algorithm` | `CLRTXT` \| `MD5` \| `SHA-256` (default MD5) |
 | `role` | `subscriber` \| `admin` |
-| `owner_id` | родитель-админ; NULL = root |
-| `can_create_admins`, `can_grant_admin_create` | см. §1 |
+| `owner_id` | parent admin; NULL = root |
+| `can_create_admins`, `can_grant_admin_create` | see §1 |
 | `subscriber_quota` | NULL = unlimited |
-| `comment` | опциональная заметка |
-| `activated` | 0 → REGISTER не проходит |
-| `deleted_at` | soft-delete UTC; SOCI игнорирует строку |
+| `comment` | optional note |
+| `activated` | 0 → REGISTER fails |
+| `deleted_at` | soft-delete UTC; SOCI ignores row |
 
 ### `admin_sessions`
 
-| Поле | Назначение |
-|------|------------|
+| Field | Purpose |
+|------|---------|
 | `token` | CHAR(64), PK |
 | `account_id` | FK → accounts |
 | `expires_at` | UTC |
 
-Flexisip SOCI (типичный запрос):
+Flexisip SOCI (typical query):
 
 ```sql
 SELECT password, algorithm FROM accounts
@@ -135,16 +135,16 @@ WHERE login = :id AND domain = :domain
   AND activated = 1 AND deleted_at IS NULL
 ```
 
-Пользователь БД для Flexisip — **только SELECT** на `accounts`. Пользователь Admin — полный DML на `xmobile_sip.*`.
+DB user for Flexisip — **SELECT only** on `accounts`. Admin user — full DML on `xmobile_sip.*`.
 
 ---
 
-## 6. Связь с Flexisip: пароли и REGISTER
+## 6. Connection with Flexisip: passwords and REGISTER
 
-Смена пароля (self-service или PATCH админом) пишет в ту же строку `accounts`. Эффект на SIP:
+Password change (self-service or PATCH by admin) writes to the same `accounts` row. Effect on SIP:
 
-1. **Credential cache Flexisip** должен быть выключен: `[module::Authentication] cache-expire=0`. При default `1800` до получаса принимается **старый** пароль, новый даёт 403 на REGISTER — API уже вернул 200, кажется «сломано».
-2. Уже зарегистрированный телефон держит **binding в Redis** до следующего refresh/expiry. UI может ещё показывать «зарегистрирован» — это **визуально**, не баг: новый REGISTER со старым паролем → 401/403, звонки не проходят.
-3. **Не** чистить ключи Registrar (`fs:{login}@{domain}`) при смене пароля. Чтобы отрезать устройство сразу — `activated=0` (REGISTER падает немедленно).
+1. **Flexisip credential cache** must be disabled: `[module::Authentication] cache-expire=0`. At default `1800` up to half an hour the **old** password is accepted, new gives 403 on REGISTER — API already returned 200, seems "broken".
+2. Already registered phone holds **binding in Redis** until next refresh/expiry. UI may still show "registered" — this is **visual**, not a bug: new REGISTER with old password → 401/403, calls do not go through.
+3. **Do not** clear Registrar keys (`fs:{login}@{domain}`) on password change. To cut off device immediately — `activated=0` (REGISTER fails immediately).
 
-Self-service смена пароля абонентом (без admin-токена): `POST /v1/account/password` — см. `ADMIN_API.md`.
+Self-service password change by subscriber (without admin token): `POST /v1/account/password` — see `ADMIN_API.md`.

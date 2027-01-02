@@ -1,6 +1,6 @@
-Шаг 4: TLS в flexisip.conf
+Step 4: TLS in flexisip.conf
 
-Дописать в `/etc/flexisip/flexisip.conf`:
+Append to `/etc/flexisip/flexisip.conf`:
 
 ```bash
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
@@ -18,4 +18,4 @@ aliases=<domain> <public-ip> localhost
 EOF
 ```
 
-Пути — внутри контейнера; том см. `04-2-run.md`.
+Paths are inside the container; volume mount in `04-2-run.md`.

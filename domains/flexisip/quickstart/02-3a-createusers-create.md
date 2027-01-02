@@ -1,4 +1,4 @@
-Шаг 2: Создание пользователей (CREATE USER)
+Step 2: Create Users (CREATE USER)
 
 ```bash
 sudo mysql <<'SQL'

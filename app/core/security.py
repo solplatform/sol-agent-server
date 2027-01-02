@@ -1,2 +1,2 @@
-# security.py: admin-auth удалён вместе с upload.
-# Будет восстановлен в Фазе 5 (админка).
+# security.py: admin-auth removed along with upload.
+# Will be restored in Phase 5 (admin panel).

@@ -1,4 +1,4 @@
-Шаг 1.1c: Docker — APT-репозиторий (Debian 11, bullseye)
+Step 1.1c: Docker — APT Repository (Debian 11, bullseye)
 
 ```bash
 sudo tee /etc/apt/sources.list.d/docker.list >/dev/null <<'DEOF'
@@ -7,4 +7,4 @@ DEOF
 sudo apt update
 ```
 
-`bullseye` — для Debian 11; для другого выпуска взять codename из `/etc/os-release` (`VERSION_CODENAME`).
+`bullseye` — for Debian 11; for another release, get the codename from `/etc/os-release` (`VERSION_CODENAME`).

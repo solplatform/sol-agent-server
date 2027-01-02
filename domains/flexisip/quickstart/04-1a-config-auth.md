@@ -1,6 +1,6 @@
-Шаг 4: SOCI + Auth
+Step 4: SOCI + Auth
 
-Создать `/etc/flexisip/flexisip.conf`:
+Create `/etc/flexisip/flexisip.conf`:
 
 ```bash
 sudo mkdir -p /etc/flexisip
@@ -16,4 +16,4 @@ cache-expire=0
 filter=request.method == 'REGISTER'
 EOF
 ```
-`auth-domains=<domain>` обязателен (без него REGISTER молчит); `<flexisip-password>` спросить.
+`auth-domains=<domain>` is required (without it, REGISTER silently fails); `<flexisip-password>` should be obtained separately.

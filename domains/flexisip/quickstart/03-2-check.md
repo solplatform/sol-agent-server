@@ -1,14 +1,14 @@
-Шаг 3: Проверка
+Step 3: Verification
 
 ```bash
 redis-cli ping
 # → PONG
 ss -tlnp | grep 6379
-# → 127.0.0.1:6379 (НЕ 0.0.0.0)
+# → 127.0.0.1:6379 (NOT 0.0.0.0)
 sudo docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis
 # → ... xmobile-redis-data:/data
 ```
 
-Exit code 0 — Redis отвечает, шаг можно пропустить.
+Exit code 0 — Redis responds, step can be skipped.
 
-> Системный redis тоже ок, если слушает только `127.0.0.1:6379` и с персистентностью (AOF). Без неё рестарт Redis теряет регистрации и `fs:conference-focus@<domain>` (группы → 404).
+> System Redis is also fine if it listens only on `127.0.0.1:6379` and with persistence (AOF). Without it, a Redis restart loses registrations and `fs:conference-focus@<domain>` (groups → 404).

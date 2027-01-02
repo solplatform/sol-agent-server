@@ -1,4 +1,4 @@
-Шаг 9: LIME — конфиг (4/4): права и symlink
+Step 9: LIME — config (4/4): permissions and symlink
 
 ```bash
 sudo chmod 640 /etc/xmobile-lime/lime-server.conf && sudo chown root:www-data /etc/xmobile-lime/lime-server.conf

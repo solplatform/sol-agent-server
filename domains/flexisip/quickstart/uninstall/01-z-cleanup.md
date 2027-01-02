@@ -1,4 +1,4 @@
-Шаг 1: Удаление — каталоги (после purge пакетов)
+Step 1: Uninstall — directories (after package purge)
 
 ```bash
 sudo rm -rf /var/lib/docker /var/lib/containerd /var/lib/mysql \
@@ -6,4 +6,4 @@ sudo rm -rf /var/lib/docker /var/lib/containerd /var/lib/mysql \
   /usr/local/go /usr/bin/go
 ```
 
-Порядок важен: сначала purge пакетов (`01-prepare.md`), потом удаление каталогов — иначе остаётся `mariadb-server` без datadir (сервис active, `CREATE DATABASE` → errno 2).
+Order matters: first purge packages (`01-prepare.md`), then delete directories — otherwise `mariadb-server` remains without datadir (service active, `CREATE DATABASE` → errno 2).

@@ -3,17 +3,17 @@ from functools import lru_cache
 
 
 class Settings(BaseSettings):
-    """Настройки приложения из .env файла."""
+    """Application settings from .env file."""
 
     APP_NAME: str = "SolAgent"
     DEBUG: bool = False
     HOST: str = "0.0.0.0"
     PORT: int = 8000
-    # Минимальный relevance score для чанков (0.0 = без отсечения).
-    # Для cosine-коллекций score в [-1, 1]; для старых L2-коллекций — 0..1.
+    # Minimum relevance score for chunks (0.0 = no cutoff).
+    # For cosine collections score is in [-1, 1]; for old L2 collections — 0..1.
     RAG_MIN_SCORE: float = 0.0
-    # Для запросов вида "commands for step N" возвращать все файлы шага N
-    # (установщик просит k=4, но у шага может быть 5-11 файлов команд).
+    # For queries like "commands for step N", return all files for step N
+    # (installer asks for k=4, but a step may have 5-11 command files).
     RAG_STEP_EXPANSION: bool = True
 
     class Config:
@@ -22,5 +22,5 @@ class Settings(BaseSettings):
 
 @lru_cache()
 def get_settings() -> Settings:
-    """Возвращает настройки (кэшируются)."""
+    """Returns settings (cached)."""
     return Settings()

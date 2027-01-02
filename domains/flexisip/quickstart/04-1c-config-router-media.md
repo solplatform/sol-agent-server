@@ -1,6 +1,6 @@
-Шаг 4: Конфигурация (Router + NAT + модули)
+Step 4: Configuration (Router + NAT + modules)
 
-Дописать в `/etc/flexisip/flexisip.conf`:
+Append to `/etc/flexisip/flexisip.conf`:
 
 ```bash
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
@@ -29,4 +29,4 @@ parent-domain-fallback=false
 enabled=false
 EOF
 ```
-STUN — Coturn; MediaRelay 2.6 отключён (iptables/краш fork).
+STUN — Coturn; MediaRelay 2.6 is disabled (iptables/segfault on fork).

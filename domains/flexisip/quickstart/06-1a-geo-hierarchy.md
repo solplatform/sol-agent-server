@@ -1,4 +1,4 @@
-Шаг 6.1: Geo hierarchy (SxGeoCity_hierarchy.json)
+Step 6.1: Geo hierarchy (SxGeoCity_hierarchy.json)
 
 ```bash
 cd "$HOME/xmobile-admin"

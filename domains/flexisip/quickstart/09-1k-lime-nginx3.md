@@ -1,4 +1,4 @@
-Шаг 9: LIME — nginx vhost (3/5)
+Step 9: LIME — nginx vhost (3/5)
 
 ```bash
 sudo tee -a /etc/nginx/sites-available/lime-<domain>.conf >/dev/null <<'EOF'

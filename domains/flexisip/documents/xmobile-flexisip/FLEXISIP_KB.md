@@ -1,24 +1,26 @@
-# Flexisip / XMobile — база знаний
+# Flexisip / XMobile — knowledge base
 
-> Канон по серверной части XMobile: proxy, registrar, push, медиа, чат, LIME, файлы, антиспам.
-> Репозитории: `xmobile-flexisip` (сервер), `xmobile` (Android), `xmobile-dns` (каталог), `xmobile-admin` (админы/абоненты).
->
-> **Инфраструктурное решение:** серверные компоненты в продукте — на обычном хостинге/VPS с публичным маршрутизируемым IP. Узел за домашним роутером (NAT/DMZ) — только lab/dev, не целевой деплой.
+> Canonical for XMobile server side: proxy, registrar, push, media, chat, LIME, files, anti-spam.
+
+> Repositories: `xmobile-flexisip` (server), `xmobile` (Android), `xmobile-dns` (catalog), `xmobile-admin` (admins/subscribers).
+
+> **Infrastructure solution:** server components in the product — on regular hosting/VPS with publicly routable IP. Node behind home router (NAT/DMZ) — only lab/dev, not target deployment.
 
 ---
 
-## 1. Топология и роли узлов
+## 1. Topology and node roles
 
-| Роль | Где крутится | Типичные домены | Scope |
-|------|--------------|-----------------|--------|
-| **VPS-узел (хостинг)** | Публичный VPS, без NAT на стороне сервера | домены каталога (`ours:true`), легаси-домены обменника | Proxy, Redis, Conference, LIME, File-transfer, Coturn, Admin API |
-| **Lab-узел (за NAT)** | Домашний сервер, WAN через роутер (DMZ/проброс) | lab-домен каталога | То же для разработки; hairpin/STUN/Contact — особые кейсы |
+| Role | Where runs | Typical domains | Scope |
 
-Один lab-узел; резервный home-узел **не используется**.
+| **VPS node (hosting)** | Public VPS, no NAT on server side | catalog domains (`ours:true`), legacy exchange domains | Proxy, Redis, Conference, LIME, File-transfer, Coturn, Admin API |
 
-### Порты (оба типа узлов)
+| **Lab node (behind NAT)** | Home server, WAN via router (DMZ/forward) | lab catalog domain | Same for development; hairpin/STUN/Contact — special cases |
 
-| Протокол | Порт | Назначение |
+One lab node; reserve home node **not used**.
+
+### Ports (both node types)
+
+| Protocol | Port | Purpose |
 |----------|------|------------|
 | TCP | 5060 | SIP |
 | TLS | 5061 | SIPS |
@@ -29,21 +31,21 @@
 | localhost TCP | 6065 | RegEvent (`module::RegEvent`) |
 | TCP | 8092 | xmobile-admin API |
 
-На lab-узле за роутером те же порты должны быть проброшены (DMZ или explicit forward). На VPS — firewall хостинга.
+On lab node behind router same ports must be forwarded (DMZ or explicit forward). On VPS — hosting firewall.
 
 ---
 
-## 2. Принципы продукта (NO_HACKS)
+## 2. Product principles (NO_HACKS)
 
-1. **Identity ≠ route.** Domain в UI = имя из каталога. IP приходит из `GET /v1/resolve`, в поле Domain не подставляется.
-2. **Нет белых списков доменов** для INVITE/MESSAGE. Чужой домен проходит ту же проверку, что свой (живая регистрация вызывающего — §9).
-3. **Клиент маршрутизирует** cross-domain INVITE по каталогу (IP обменника callee). Proxy **не** использует `fallback-route`.
-4. **Каталог — источник правды** для IP, `lime_server_url`, `turn_enabled`, STUN host.
-5. **Auth = MySQL (SOCI)** + Admin API. File-only `users.db.txt` — только lab/legacy, не коммерческий путь.
+1. **Identity ≠ route.** Domain in UI = name from catalog. IP comes from `GET /v1/resolve`, not substituted in Domain field.
+2. **No white lists of domains** for INVITE/MESSAGE. Foreign domain passes same check as own (live registration of caller — §9).
+3. **Client routes** cross-domain INVITE via catalog (IP of callee exchange). Proxy **does not** use `fallback-route`.
+4. **Catalog is source of truth** for IP, `lime_server_url`, `turn_enabled`, STUN host.
+5. **Auth = MySQL (SOCI)** + Admin API. File-only `users.db.txt` — only lab/legacy, not commercial path.
 
 ---
 
-## 3. Authentication и абоненты
+## 3. Authentication and subscribers
 
 ### 3.1. Flexisip Auth
 
@@ -51,32 +53,32 @@
 [module::Authentication]
 db-implementation=soci
 soci-backend=mysql
-# realm пустой → challenge realm = From-domain
-filter=request.method == 'REGISTER'   # lab: INVITE/MESSAGE без digest
+# realm empty → challenge realm = From-domain
+filter=request.method == 'REGISTER'   # lab: INVITE/MESSAGE without digest
 ```
 
-- HA1 = `MD5(user:domain:password)`, отдельно на каждый identity-domain.
-- Lab: локальная MariaDB на loopback (отдельный порт от системной).
-- VPS: host MySQL, та же схема `xmobile_sip`.
+- HA1 = `MD5(user:domain:password)`, separately for each identity-domain.
+- Lab: local MariaDB on loopback (separate port from system).
+- VPS: host MySQL, same schema `xmobile_sip`.
 
-**Продуктовый стек:** MySQL `accounts` + **xmobile-admin** (`:8092`) + Flexisip SOCI — ставятся вместе с Flexisip. Без этого нет коммерческого управления абонентами.
+**Product stack:** MySQL `accounts` + **xmobile-admin** (`:8092`) + Flexisip SOCI — installed together with Flexisip. Without this there is no commercial subscriber management.
 
 ### 3.2. Registrar
 
-- Backend: **Redis** (локальный на каждом узле), **только 127.0.0.1**. MySQL для contacts **не** поддерживается.
-- **Персистентность обязательна:** named volume + AOF. В Redis — bindings `fs:<user>@<domain>` и `fs:conference-focus@<domain>`; без volume рестарт/пересоздание контейнера теряет всё (входящие и группы → 404), а при `max-expires=год` клиенты не перерегистрируются до открытия приложения. Пароль Redis Flexisip 2.6 не поддерживает → порт наружу не публиковать (`-p 127.0.0.1:6379:6379`).
-- `max-expires=31536000` (1 год) — иначе binding протухает за час → 404 на входящих.
+- Backend: **Redis** (local on each node), **only 127.0.0.1**. MySQL for contacts **not** supported.
+- **Persistence required:** named volume + AOF. In Redis — bindings `fs:<user>@<domain>` and `fs:conference-focus@<domain>`; without volume restart/recreate container loses everything (incoming and groups → 404), and at `max-expires=year` clients do not re-register until opening the app. Redis password Flexisip 2.6 does not support → do not publish port outward (`-p 127.0.0.1:6379:6379`).
+- `max-expires=31536000` (1 year) — otherwise binding expires in an hour → 404 on incoming.
 - `max-contacts-by-aor=1`
-- `enable-gruu=true` + `unique-id-parameters=+sip.instance` — **обязательно** для FlexisipChat.
-- В `[global]`: стабильный `unique-id` (16 hex), иначе pub-GRUU пустой → conference отвечает 603 Decline.
+- `enable-gruu=true` + `unique-id-parameters=+sip.instance` — **required** for FlexisipChat.
+- In `[global]`: stable `unique-id` (16 hex), otherwise pub-GRUU empty → conference responds 603 Decline.
 
 ### 3.3. Failover REGISTER
 
-При недоступности primary клиент может сделать emergency REGISTER на backup. Contacts живут в **локальном** Redis узла: общий Redis не оживляет TCP/`fs-conn-id` другого инстанса. В текущем lab backup home-узел снят — один lab-узел.
+When primary is unavailable, client may do emergency REGISTER on backup. Contacts live in **local** Redis of the node: shared Redis does not revive TCP/`fs-conn-id` of another instance. In current lab backup home-node removed — one lab node.
 
 ---
 
-## 4. Каталог DNS и TLS CA
+## 4. Catalog DNS and TLS CA
 
 ### 4.1. Resolve
 
@@ -84,42 +86,42 @@ filter=request.method == 'REGISTER'   # lab: INVITE/MESSAGE без digest
 curl -fsS 'https://<catalog-host>/v1/resolve?domain=<domain>'
 ```
 
-Ключевые поля: `primary_external_ip`, `lime_server_url`, `turn_enabled`, `ours`, `active`.
+Key fields: `primary_external_ip`, `lime_server_url`, `turn_enabled`, `ours`, `active`.
 
-Узел за динамическим WAN **обязан** обновлять каталог при смене IP (boot → всегда POST; watch/hourly → POST если resolve расходится). На VPS с постоянным IP — по политике оператора.
+Node behind dynamic WAN **must** update catalog on IP change (boot → always POST; watch/hourly → POST if resolve diverges). On VPS with permanent IP — per operator policy.
 
-### 4.2. Catalog TLS CA (псевдо-домены)
+### 4.2. Catalog TLS CA (pseudo-domains)
 
-Собственный корневой CA для SIP TLS на доменах каталога.
+Own root CA for SIP TLS on catalog domains.
 
-- Сертификат = DNS-имя (`SAN=DNS:<domain>`). **Без IP.**
-- IP из каталога может меняться; в сертификат не пишется.
-- Клиент проверяет имя домена, TCP-dial идёт на IP из resolve (route).
-- Trust: корневой сертификат → APK (`Core.rootCa`).
+- Certificate = DNS name (`SAN=DNS:<domain>`). **No IP.**
+- IP from catalog may change; not written into certificate.
+- Client checks domain name, TCP-dial goes to IP from resolve (route).
+- Trust: root certificate → APK (`Core.rootCa`).
 
-Операции: выпуск корневого CA, выпуск leaf на домен(ы) с SAN, доставка root trust в клиентский APK. IP в сертификат не включать.
+Operations: issue root CA, issue leaf for domain(s) with SAN, deliver root trust to client APK. Do not include IP in certificate.
 
-**Лимит доменов на один Flexisip-инстанс:** порядка 30–50 имён в одном leaf SAN (практика выпуска/ротации). Больше — отдельный узел или группа доменов. `catalog.hosts` на узел ≤ ~1000 записей.
+**Domain limit per Flexisip instance:** ~30–50 names in one leaf SAN (release/rotation practice). More — separate node or group of domains. `catalog.hosts` per node ≤ ~1000 records.
 
-Настоящие (не каталожные) домены в `domain_records` как псевдо-домены с нашим CA **не** добавляются.
+Real (non-catalog) domains in `domain_records` as pseudo-domains with our CA are **not** added.
 
 ---
 
-## 5. Inter-domain (федерация)
+## 5. Inter-domain (federation)
 
-### 5.1. Модель
+### 5.1. Model
 
-Каждый обменник обслуживает свой набор локальных доменов. Для lab-связки:
+Each exchange serves its own set of local domains. For lab connection:
 
-- Lab-узел: lab-домен каталога.
-- VPS-узел: рабочие домены каталога + легаси-домен обменника.
+- Lab node: lab catalog domain.
+- VPS node: working catalog domains + legacy exchange domain.
 
-Механизм Flexisip:
+Flexisip mechanism:
 
 1. `accept-domain-registrations=true`
-2. `domain-registrations.conf` — исходящий REGISTER соседнему узлу (URI **в angle brackets** `<sip:…>`).
+2. `domain-registrations.conf` — outgoing REGISTER to neighbor node (URI **in angle brackets** `<sip:…>`).
 
-**Политика на Flexisip 2.6 + TLS-клиенты:** domain-registrations между узлами в lab **выключены** (риск fork/restart). Cross-domain INVITE маршрутизирует **клиент** по каталогу → IP обменника callee. `fallback-route` **не** ставить.
+**Policy on Flexisip 2.6 + TLS-clients:** domain-registrations between nodes in lab **disabled** (fork/restart risk). Cross-domain INVITE is routed by **client** via catalog → IP of callee exchange. Do **not** set `fallback-route`.
 
 ```ini
 [module::Router]
@@ -129,62 +131,62 @@ parent-domain-fallback=false
 call-fork-current-branches-timeout=45
 ```
 
-### 5.2. Запрещено: domain whitelists в Forward/Router
+### 5.2. Forbidden: domain whitelists in Forward/Router
 
-Фильтры вида `request.uri.domain in '…'` для INVITE **ломают** локальный fork: после rewrite R-URI становится `sip:user@<client-ip>;fs-conn-id=…`, хост уже не имя домена регистратора.
+Filters like `request.uri.domain in '…'` for INVITE **break** local fork: after rewrite R-URI becomes `sip:user@<client-ip>;fs-conn-id=…`, host is no longer registrar domain name.
 
-**Допустимый Forward filter (lab):**
+**Allowed Forward filter (lab):**
 
 ```ini
 [module::Forward]
 filter=!(request.method == 'SUBSCRIBE' && request.uri.domain contains 'linphone.org')
 ```
 
-`routes-config-path` — только для conference identities (`conference-focus` / `conference-factory`) на чужой домен. Адреса подставляет `xmobile-dns-sync-hosts` в `/etc/hosts` контейнеров (системный `/etc/hosts` хоста не заменяется).
+`routes-config-path` — only for conference identities (`conference-focus` / `conference-factory`) on foreign domain. Addresses are filled in by `xmobile-dns-sync-hosts` in `/etc/hosts` of containers (host `/etc/hosts` is not replaced).
 
-### 5.3. Клиент (cross-domain)
+### 5.3. Client (cross-domain)
 
-| Что | Куда |
+| What | Where |
 |-----|------|
-| REGISTER / same-domain | home registrar IP из каталога |
-| Cross-domain INVITE | **callee** exchange IP из каталога |
-| STUN/TURN | **home** exchange (у caller и callee — каждый свой) |
+| REGISTER / same-domain | home registrar IP from catalog |
+| Cross-domain INVITE | **callee** exchange IP from catalog |
+| STUN/TURN | **home** exchange (each for caller and callee) |
 
-Клиент: перед `inviteAddressWithParams` выставляется route на обменник callee (`DomainCatalogController.applyRegistrarRouteIfNeeded()`).
+Client: before `inviteAddressWithParams` route is set to callee exchange (`DomainCatalogController.applyRegistrarRouteIfNeeded()`).
 
-### 5.4. Перевод звонка (REFER)
+### 5.4. Call transfer (REFER)
 
-Отдельной серверной настройки нет. Модель «трансферат звонит цели»:
+No separate server setting. Model "transferor calls target":
 
-1. Переводящий шлёт `REFER` текущему собеседнику с `Refer-To: <цель>`.
-2. Трансферат отвечает 202, удерживает исходный вызов, **сам** набирает цель (обычный исходящий INVITE → регистрация, федерация, push, антиспам).
-3. Прогресс — через NOTIFY.
+1. Transferrer sends `REFER` to current peer with `Refer-To: <target>`.
+2. Transferor responds 202, holds original call, **itself** dials target (normal outgoing INVITE → registration, federation, push, anti-spam).
+3. Progress — via NOTIFY.
 
-Диагностика по логам proxy:
+Diagnostics by proxy logs:
 
-- нет REFER → клиент не отправил;
-- REFER без 202 → не дошёл до трансферата (регистрация/Path/TLS);
-- 202 + нет INVITE к цели → трансферат не обработал REFER;
-- INVITE + 4xx/6xx → отказ на стороне цели (антиспам/занято/отклонение);
-- INVITE + 408/480 → цель не ответила (push/сеть/устройство).
+- no REFER → client did not send;
+- REFER without 202 → did not reach transferor (registration/Path/TLS);
+- 202 + no INVITE to target → transferor did not process REFER;
+- INVITE + 4xx/6xx → refusal on target side (anti-spam/busy/reject);
+- INVITE + 408/480 → target did not answer (push/network/device).
 
-`INVITE sip:conference-factory@…` — это конференция, не перевод.
+`INVITE sip:conference-factory@…` — this is conference, not transfer.
 
 ---
 
 ## 6. STUN / ICE / TURN / MediaRelay
 
-### 6.1. Продуктовая схема
+### 6.1. Product scheme
 
-| Параметр | Значение |
-|----------|----------|
-| STUN host | домен каталога (`entry.domain`), резолв через `catalog.hosts` → `primary_external_ip` |
+| Parameter | Value |
+|----------|-------|
+| STUN host | catalog domain (`entry.domain`), resolved via `catalog.hosts` → `primary_external_ip` |
 | Port | UDP 3478 |
-| ICE | вкл. |
-| TURN | вкл. (`turn_enabled=true` в каталоге на **всех** рабочих доменах) |
-| TURN creds в APK | нет — Coturn `no-auth` в lab |
-| Relay ports | UDP 49152–49252 (~50–80 одновременных релэй-звонков на ноду) |
-| MediaRelay | **вкл.** |
+| ICE | on |
+| TURN | on (`turn_enabled=true` in catalog on **all** working domains) |
+| TURN creds in APK | none — Coturn `no-auth` in lab |
+| Relay ports | UDP 49152–49252 (~50–80 simultaneous relay-calls per node) |
+| MediaRelay | **on** |
 
 ```ini
 [module::MediaRelay]
@@ -195,49 +197,49 @@ sdp-port-range-max=20000
 force-relay-for-non-ice-targets=true
 ```
 
-MediaRelay маскирует приватные IP в SDP (локальные интерфейсы, VPN, USB-tether) на публичный IP узла.
+MediaRelay masks private IPs in SDP (local interfaces, VPN, USB-tether) to node's public IP.
 
 ### 6.2. Coturn
 
-- На каждом обменнике свой Coturn.
-- За NAT (lab): `external-ip` в формате `public/private` (WAN/LAN), иначе XOR-RELAYED-ADDRESS может быть неверным.
-- На VPS: `external-ip` = публичный адрес узла.
+- Each exchange has its own Coturn.
+- Behind NAT (lab): `external-ip` in `public/private` format (WAN/LAN), otherwise XOR-RELAYED-ADDRESS may be wrong.
+- On VPS: `external-ip` = node's public address.
 
-**Ёмкость:** при пуле ~100 UDP-портов — порядка 50 релэй-слотов на ноду (на звонок 1–2 allocation; оба конца на одном Coturn → ближе к нижней границе). Расширение: увеличить диапазон портов в `turnserver.conf` **и** тот же диапазон на firewall.
+**Capacity:** with ~100 UDP-port pool — ~50 relay slots per node (1–2 allocations per call; both ends on same Coturn → closer to lower bound). Expansion: increase port range in `turnserver.conf` **and** same range on firewall.
 
-**Риск lab:** `no-auth` открыт сети. В продукте — TURN REST `use-auth-secret`, креды выдаёт сервер/каталог, не APK. До этого — `user-quota` / `total-quota` и мониторинг портов.
+**Lab risk:** `no-auth` open to network. In production — TURN REST `use-auth-secret`, creds issued by server/catalog, not APK. Until then — `user-quota` / `total-quota` and port monitoring.
 
-Междоменный звонок грузит Coturn **обоих** home (caller и callee).
+Inter-domain call loads Coturn of **both** home (caller and callee).
 
-### 6.3. Клиент
+### 6.3. Client
 
-- STUN + ICE + TURN без username/password в APK.
-- `net.dont_default_to_stun_candidates=1` — default candidate = host, relay = fallback (иначе медиа стартует через Coturn даже при доступном P2P).
-- Для `ours:false` авто-STUN/TURN **не** заполняется (на чужом домене Coturn может отсутствовать).
-- После обновления клиента: force-stop → открыть, чтобы `syncNatPolicyForAllAccounts` применил политику.
+- STUN + ICE + TURN without username/password in APK.
+- `net.dont_default_to_stun_candidates=1` — default candidate = host, relay = fallback (otherwise media starts via Coturn even when P2P is available).
+- For `ours:false` auto-STUN/TURN **not** filled (on foreign domain Coturn may be absent).
+- After client update: force-stop → open, so `syncNatPolicyForAllAccounts` applies policy.
 
-### 6.4. Типичный сбой «дозвон есть, звука нет»
+### 6.4. Typical failure "call connects, no audio"
 
-Симптом: SIP/SRTP согласованы, RTP не идёт. Часто у одной стороны нет relay-кандидата при `turn_enabled=false` в каталоге, а host/srflx не сходятся (разные NAT, одинаковые приватные подсети). Проверять `turn_enabled` у **обоих** доменов и живость Coturn снаружи (Allocate Success).
+Symptom: SIP/SRTP negotiated, RTP not flowing. Often one side has no relay-candidate at `turn_enabled=false` in catalog, and host/srflx do not match (different NATs, same private subnets). Check `turn_enabled` for **both** domains and Coturn liveness from outside (Allocate Success).
 
-### 6.5. Lab за роутером (hairpin)
+### 6.5. Lab behind router (hairpin)
 
-Обращение телефона в той же LAN к WAN-адресу узла идёт через hairpin: peer/srflx/Contact часто показывают адрес роутера, а не телефона. Это **не** причина «нет 180» (там обычно Path/TLS SAN). Сигнализация опирается на `contact-correction` + доставку по живому TLS (`fs-conn-id`). Медиа — через Coturn home-узла; не подставлять адрес роутера в `external-ip` Coturn как private.
+Phone in same LAN calling node's WAN address goes through hairpin: peer/srflx/Contact often show router address, not phone address. This is **not** reason for "no 180" (there usually Path/TLS SAN issue). Signaling relies on `contact-correction` + delivery over live TLS (`fs-conn-id`). Media — via Coturn of home node; do not put router address in Coturn `external-ip` as private.
 
-Публичный чужой STUN (сторонние сервисы) политикой проекта **запрещён**.
+Public foreign STUN (third-party services) is **forbidden** by project policy.
 
 ---
 
 ## 7. Push (FCM)
 
-Включён на primary-узлах. На emergency backup клиент **не** шлёт `pn-prid`.
+Enabled on primary nodes. On emergency backup client **does not** send `pn-prid`.
 
 ```ini
 [module::Registrar]
 max-expires=31536000
 
 [module::Router]
-fork-late=true                    # обязательно: иначе 503 до wake-REGISTER
+fork-late=true                    # required: otherwise 503 before wake-REGISTER
 call-fork-timeout=45
 call-fork-current-branches-timeout=45
 
@@ -247,246 +249,246 @@ firebase=true
 firebase-service-accounts=<project-number>:/etc/flexisip/secrets/firebase-service-account.json
 ```
 
-**Не использовать** legacy `firebase-projects-api-keys`.
+**Do not use** legacy `firebase-projects-api-keys`.
 
-На хосте Flexisip: Python `google-auth` (OAuth refresh для FCM v1). JSON service account → `/etc/flexisip/secrets/` (права только сервису).
+On host Flexisip: Python `google-auth` (OAuth refresh for FCM v1). JSON service account → `/etc/flexisip/secrets/` (permissions only for service).
 
-### Тайминги (lab, cold start после swipe)
+### Timings (lab, cold start after swipe)
 
-INVITE → FCM ≈ 0.1 с → wake + REGISTER ≈ 10 с → 180 Ringing ≈ 11 с. `call-fork-timeout=45` оставлять: существенно большие значения в lab ломали регистрацию дополнительных SIP-аккаунтов.
+INVITE → FCM ≈ 0.1 s → wake + REGISTER ≈ 10 s → 180 Ringing ≈ 11 s. Leave `call-fork-timeout=45`: significantly larger values in lab broke registration of additional SIP accounts.
 
-### Проверка
+### Verification
 
 ```bash
-# binding с push
+# binding with push
 redis-cli HGETALL 'fs:<user>@<domain>'   # pn-prid / pn-provider, TTL
 
-# логи
+# logs
 docker logs <flexisip> 2>&1 | grep -E 'makePushNotification|PNR|110 Push|fork-late' | tail -n 40
 ```
 
-| Симптом | Действие |
-|---------|----------|
-| Push sent, нет звонка | `fork-late=false` → включить; иначе клиент не успел REGISTER |
-| REGISTER без pn-prid | клиент: FCM token, domain в `push.compatibleDomains`, не backup-режим |
-| 404 при живом аккаунте | в живом `flexisip.conf` `max-expires` уехал на час → вернуть год, restart, проверить TTL в Redis |
-| После рестарта Redis нет `fs:<user>@<domain>` | Redis без volume/AOF → bindings потеряны; volume + AOF, клиент перерегистрируется при открытии приложения |
-| FirebaseV1 / auth errors | `google-auth`, права на JSON, верный project number |
+| Symptom | Action |
+|---------|--------|
+| Push sent, no call | `fork-late=false` → enable; otherwise client did not register in time |
+| REGISTER without pn-prid | client: FCM token, domain in `push.compatibleDomains`, not backup mode |
+| 404 with live account | in live `flexisip.conf` `max-expires` drifted to hour → restore year, restart, check TTL in Redis |
+| After Redis restart no `fs:<user>@<domain>` | Redis without volume/AOF → bindings lost; volume + AOF, client re-registers on app open |
+| FirebaseV1 / auth errors | `google-auth`, permissions on JSON, correct project number |
 
-Push будит и **INVITE**, и **SIP MESSAGE** (Basic IM). Группы/LIME используют тот же механизм + conference wake-патч.
+Push wakes both **INVITE** and **SIP MESSAGE** (Basic IM). Groups/LIME use same mechanism + conference wake-patch.
 
 ---
 
-## 8. Групповой чат (FlexisipChat) + LIME E2E
+## 8. Group chat (FlexisipChat) + LIME E2E
 
-**Целевой хост групп и E2E — VPS-узел.** Lab-узел — Basic IM и отладка; группы/E2E поднимают на публичном хостинге.
+**Target host for groups and E2E — VPS node.** Lab node — Basic IM and debugging; groups/E2E deployed on public hosting.
 
-### 8.1. Зависимости
+### 8.1. Dependencies
 
-| Функция | Сервер | Клиент |
+| Function | Server | Client |
 |---------|--------|--------|
-| Basic 1:1 текст | proxy | — |
-| Групповой чат | flexisip-conference `:6064` | `conferenceFactoryUri=sip:conference-factory@<domain>` |
+| Basic 1:1 text | proxy | — |
+| Group chat | flexisip-conference `:6064` | `conferenceFactoryUri=sip:conference-factory@<domain>` |
 | E2E IM | lime-server HTTPS + conference | `limeServerUrl` + `limeAlgo=c25519` |
 
 ### 8.2. Conference
 
-- Образ с VP8 (`libvpx`) и offline-сборкой (gitlab-сабмодули с VPS часто недоступны).
-- **Обязательные патчи:**
-  - wake offline: джойн устройств в `ScheduledForJoining` при сообщениях в группу (иначе FCM не будит, сообщения не раздаются).
-  - no-ICE на focus: ICE на focus за NAT-клиентами не завершается; медиа — symmetric RTP + `nat-addresses`.
+- Image with VP8 (`libvpx`) and offline build (gitlab-submodules from VPS often unavailable).
+- **Required patches:**
+  - wake offline: devices join in `ScheduledForJoining` on group messages (otherwise FCM does not wake, messages not distributed).
+  - no-ICE on focus: ICE on focus behind NAT-clients does not complete; media — symmetric RTP + `nat-addresses`.
 - `supported-media-types=audio video text`
-- `state-directory` на volume — стабильный uuid focus. Без этого при каждом пересоздании контейнера новый instance-id → дубли в Redis и «мёртвые» старые чаты.
+- `state-directory` on volume — stable focus uuid. Without this, each container recreate creates new instance-id → duplicates in Redis and "dead" old chats.
 
-**Дубли focus в Redis** (после пересоздания контейнера):
+**Focus duplicates in Redis** (after container recreate):
 
 ```bash
-redis-cli HLEN 'fs:conference-focus@<domain>'   # должно быть 1
-# если больше — DEL ключей focus по доменам узла и restart conference
+redis-cli HLEN 'fs:conference-focus@<domain>'   # should be 1
+# if more — DEL focus keys by node domains and restart conference
 ```
 
-**Focus регистрируется один раз при старте conference-контейнера** (expire ~68 лет, сам не перерегистрируется). Если Redis потерял данные (нет volume/AOF, рестарт, `FLUSHALL`) — `MESSAGE`/`SUBSCRIBE` на `conference-focus@<domain>` → `404 Not Found` (`No contact found`), в клиенте `Unable to send chat message … subscription … errored out` / `NotDelivered` (1:1 при живом binding работает). Лечение: `docker restart xmobile-flexisip-conference`, проверить `HLEN` = 1; профилактика — персистентный Redis (volume + AOF).
+**Focus registers once on conference-container start** (expire ~68 years, does not re-register itself). If Redis lost data (no volume/AOF, restart, `FLUSHALL`) — `MESSAGE`/`SUBSCRIBE` to `conference-focus@<domain>` → `404 Not Found` (`No contact found`), in client `Unable to send chat message … subscription … errored out` / `NotDelivered` (1:1 works with live binding). Fix: `docker restart xmobile-flexisip-conference`, check `HLEN` = 1; prevention — persistent Redis (volume + AOF).
 
-`conference-factory-uris` / `conference-focus-uris` должны перечислять **все** домены, которые обслуживает узел.
+`conference-factory-uris` / `conference-focus-uris` must list **all** domains served by the node.
 
 ### 8.3. LIME
 
-- Vendor: PHP `lime-server` **release/1.3** (не C++ SDK из linphone-sdk).
-- Endpoint: `https://{domain}/lime-server/lime-server.php` (поле каталога `lime_server_url`).
-- HTTPS на домене каталога; отдельный `lime.*` DNS не нужен.
-- Междоменный LIME: сервер резолвит чужой домен через каталог на каждый запрос. Статического списка foreign domains нет.
-- Условие федерации: партнёр в каталоге (`ours:true`, `active:true`, задан `lime_server_url` + primary IP). Иначе HTTP 401 на стороне вызывающего.
-- Несколько доменов на одной БД `lime`: перечислить в `LIME_LOCAL_DOMAINS` — обмен ключами локальный, без федерации.
-- Lab-домен за NAT может публиковать LIME через **relay** на VPS-узле (`/lime-relay/<domain>/…`), в каталоге всё равно `ours:true` и URL relay.
+- Vendor: PHP `lime-server` **release/1.3** (not C++ SDK from linphone-sdk).
+- Endpoint: `https://{domain}/lime-server/lime-server.php` (catalog field `lime_server_url`).
+- HTTPS on catalog domain; separate `lime.*` DNS not needed.
+- Inter-domain LIME: server resolves foreign domain via catalog on each request. No static list of foreign domains.
+- Federation condition: partner in catalog (`ours:true`, `active:true`, `lime_server_url` + primary IP set). Otherwise HTTP 401 on caller side.
+- Multiple domains on same `lime` DB: list in `LIME_LOCAL_DOMAINS` — local key exchange, no federation.
+- Lab domain behind NAT may publish LIME via **relay** on VPS node (`/lime-relay/<domain>/…`), in catalog still `ours:true` and relay URL.
 
-**Quirk SDK:** Linphone дописывает `;maddr=<ip>` в **path** HTTP-запроса. Nginx: `include fastcgi.conf` + фиксированный `SCRIPT_FILENAME`; **не** `try_files` / сниппеты, которые ищут файл с `;` в имени → 404.
+**SDK quirk:** Linphone appends `;maddr=<ip>` to **path** of HTTP request. Nginx: `include fastcgi.conf` + fixed `SCRIPT_FILENAME`; **not** `try_files` / snippets that search for file with `;` in name → 404.
 
-### 8.4. RegEvent для междоменного FlexisipChat
+### 8.4. RegEvent for inter-domain FlexisipChat
 
-На каждом узле: процесс `flexisip --server regevent` на TCP 6065 + `[module::RegEvent]` в proxy. Conference подписывается на RFC 3680 `Event: reg` удалённого участника. Без RegEvent proxy форкает служебный SUBSCRIBE на телефон → 489 Bad Event → создание комнаты зависает.
+On each node: `flexisip --server regevent` process on TCP 6065 + `[module::RegEvent]` in proxy. Conference subscribes to RFC 3680 `Event: reg` of remote participant. Without RegEvent proxy forks service SUBSCRIBE to phone → 489 Bad Event → room creation hangs.
 
-В маршрутах conference — **только домены** и актуальный transport. Для TLS-аккаунтов: `sips:<domain>:5061`, не `sip:<domain>:5060;transport=tcp`. `reg-domains` = только **локальные** SIP-домены (иначе Router считает foreign локальным → 404 до Forward).
+In conference routes — **only domains** and current transport. For TLS-accounts: `sips:<domain>:5061`, not `sip:<domain>:5060;transport=tcp`. `reg-domains` = only **local** SIP domains (otherwise Router considers foreign as local → 404 before Forward).
 
-Клиент публикует chat interests в каталог; `xmobile-dns-sync-hosts` подтягивает peer-домены в `catalog.hosts` контейнеров (лимит ~1000, TTL, без замены системного `/etc/hosts`).
+Client publishes chat interests to catalog; `xmobile-dns-sync-hosts` pulls peer domains into container `catalog.hosts` (limit ~1000, TTL, without replacing host `/etc/hosts`).
 
-### 8.5. A/V конференции
+### 8.5. A/V conferences
 
-На VPS-стенде A/V проверен (два клиента, звук и видео). Три класса поломок, которые уже учтены в образе/конфиге:
+On VPS stand A/V tested (two clients, audio and video). Three classes of failures already accounted for in image/config:
 
-1. Нет видеокодеков в образе focus → собирать с системным `libvpx`.
-2. Полный ICE на focus не завершается → патч отключения ICE на focus, `nat-addresses`, symmetric RTP.
-3. Несколько одинаковых контактов focus в Redis → одна привязка + `state-directory`.
+1. No video codecs in focus image → build with system `libvpx`.
+2. Full ICE on focus does not complete → patch to disable ICE on focus, `nat-addresses`, symmetric RTP.
+3. Multiple identical focus contacts in Redis → one binding + `state-directory`.
 
-Грабля: перевод `supported-media-types` с video на audio-only при живых A/V-комнатах в БД → крах focus при рестарте. Сначала завершить/удалить такие конференции.
+Pitfall: changing `supported-media-types` from video to audio-only with live A/V rooms in DB → focus crash on restart. First finish/delete such conferences.
 
 ---
 
-## 9. Антиспам
+## 9. Anti-spam
 
-### 9.1. Сервер
+### 9.1. Server
 
-Модуль проверки регистрации вызывающего (рабочее имя `module::TrustedInbound`): на каждый входящий INVITE/MESSAGE к абонентам узла.
+Module for checking caller registration (working name `module::TrustedInbound`): on each incoming INVITE/MESSAGE to node subscribers.
 
-1. Нормализация `From` → поиск живого binding в локальном Redis.
-2. Домен наш, binding нет → `unverified`.
-3. Домен чужой → узел-владелец через каталог (псевдо-домен) или RFC 3263 DNS (реальный SIP-домен) → проверка регистрации (`SUBSCRIBE Event: reg` / запасной OPTIONS).
-4. Нет данных / таймаут / узел недоступен → `unverified` (**fail-closed**).
+1. Normalize `From` → search for live binding in local Redis.
+2. Domain is ours, no binding → `unverified`.
+3. Foreign domain → node-owner via catalog (pseudo-domain) or RFC 3263 DNS (real SIP domain) → check registration (`SUBSCRIBE Event: reg` / fallback OPTIONS).
+4. No data / timeout / node unavailable → `unverified` (**fail-closed**).
 
-**Нет** понятия «доверенный домен» и статических allow/deny-списков доменов. `trusted-hosts` транспортного слоя (служебный трафик узлов) на проверку `From` не влияет.
+**No** concept of "trusted domain" and static allow/deny domain lists. `trusted-hosts` of transport layer (service traffic of nodes) does not affect `From` check.
 
-Режимы:
+Modes:
 
-- `strict` (default): `unverified` → 403/486 (звонок), тихий дроп или 403 (MESSAGE).
-- `tag`: запрос пропускается + заголовок `P-XMobile-Verified: verified|unverified|unverifiable` для клиентских правил.
+- `strict` (default): `unverified` → 403/486 (call), quiet drop or 403 (MESSAGE).
+- `tag`: request passes + header `P-XMobile-Verified: verified|unverified|unverifiable` for client rules.
 
-Дополнительно (hardening/фазы): anti-spoof (сверка flow/адреса с binding, осторожно с NAT/hairpin), rate-limit свежих аккаунтов, `DoSProtection`.
+Additionally (hardening/phases): anti-spoof (check flow/address vs binding, careful with NAT/hairpin), rate-limit fresh accounts, `DoSProtection`.
 
-### 9.2. Клиент
+### 9.2. Client
 
-Единый классификатор: чёрный список → записная книжка → серверный тег → правила по умолчанию → вердикт `BLOCKED | TRUSTED | UNKNOWN_VERIFIED | UNKNOWN`.
+Unified classifier: blacklist → address book → server tag → default rules → verdict `BLOCKED | TRUSTED | UNKNOWN_VERIFIED | UNKNOWN`.
 
-Звонки:
+Calls:
 
-- **A** «умный экран» (default): не-контакт звонит как обычно; действие «В чёрный список» на экране входящего.
-- **B** «жёсткий автоотказ» (per-account, default выкл): авто-отклонение не-контактов + тихое уведомление с «В контакты / В ЧС».
-- **Silent** вместе с B: полный дроп без уведомлений (сценарий атаки).
+- **A** "smart screen" (default): non-contact calls as usual; action "Blacklist" on incoming screen.
+- **B** "hard auto-reject" (per-account, default off): auto-reject non-contacts + quiet notification with "To contacts / To blacklist".
+- **Silent** with B: full drop without notifications (attack scenario).
 
-Сообщения: тихие от незнакомых (verified); раздел «Не из контактов»; автоудаление непрочитанных комнат `unknownSender` (default 30 дней, настройка 7/30/90/выкл).
+Messages: quiet from strangers (verified); "Not from contacts" section; auto-delete unread `unknownSender` rooms (default 30 days, setting 7/30/90/off).
 
-ЧС: шифрованное хранилище, тот же нормализатор, что у книги; звонок из ЧС — авто-отклонение «Заблокировано»; сообщение — без уведомления, пометить прочитанным и удалить.
+Blacklist: encrypted storage, same normalizer as book; call from blacklist — auto-reject "Blocked"; message — without notification, mark read and delete.
 
-Все параметры антиспама по умолчанию **вкл**, кроме B и silent. Каждое отключаемо. Per-account.
+All anti-spam parameters default **on**, except B and silent. Each is toggleable. Per-account.
 
-Фазы внедрения: 1 сервер → 2 клиент-ядро (classifier, store, blacklist, настройки) → 3 UX книги → 4 UX сообщений → 5 per-user override на сервере, sync ЧС, rate-limit, anti-spoof.
+Implementation phases: 1 server → 2 client-core (classifier, store, blacklist, settings) → 3 book UX → 4 messages UX → 5 per-user override on server, blacklist sync, rate-limit, anti-spoof.
 
 ---
 
 ## 10. File transfer
 
-| Что | Правило |
-|-----|---------|
-| URL | логический `https://<identity-domain>/file-transfer/hft.php` |
-| Dial | TCP на `primary_external_ip` каталога; SNI/Host = домен |
-| Лимит | **50 МБ** на всех уровнях |
-| TTL | 7 суток + hourly cleanup tmp |
-| Auth | digest; `AUTH_REALM` = **домен аккаунта** |
+| What | Rule |
+|-----|------|
+| URL | logical `https://<identity-domain>/file-transfer/hft.php` |
+| Dial | TCP to catalog `primary_external_ip`; SNI/Host = domain |
+| Limit | **50 MB** at all levels |
+| TTL | 7 days + hourly cleanup tmp |
+| Auth | digest; `AUTH_REALM` = **account domain** |
 
-Три уровня лимита **обязаны совпадать**:
+Three limit levels **must match**:
 
-| Уровень | Ориентир |
+| Level | Reference |
 |---------|----------|
-| nginx | `client_max_body_size` чуть выше лимита (чтобы отдать управление приложению) |
-| PHP | `upload_max_filesize` = лимит, `post_max_size` чуть выше |
-| hft | `fhft_maximum_file_size_in_MB` = лимит |
+| nginx | `client_max_body_size` slightly above limit (to hand over to app) |
+| PHP | `upload_max_filesize` = limit, `post_max_size` slightly above |
+| hft | `fhft_maximum_file_size_in_MB` = limit |
 
-Если nginx/PHP меньше hft — клиент видит 413/пустой ответ до нормальной RCS-ошибки. Если больше — hft отдаёт 400 и пишет в лог «file too large».
+If nginx/PHP less than hft — client sees 413/empty response before normal RCS error. If more — hft returns 400 and logs "file too large".
 
-На узле с несколькими доменами аккаунтов — **отдельный** hft-конфиг (и realm) на каждый домен. Если `AUTH_REALM` не задан, realm берётся из `From` сырым (с `<>`) → домен в SQL битый → 401.
+On node with multiple account domains — **separate** hft-config (and realm) per domain. If `AUTH_REALM` not set, realm taken from `From` raw (with `<>`) → domain in SQL broken → 401.
 
-Логи per-domain, ротация daily / maxage 2 суток, уровень `MESSAGE` (только сбои; успешные upload/download не пишутся).
+Per-domain logs, rotation daily / maxage 2 days, level `MESSAGE` (only failures; successful upload/download not written).
 
-Правило деплоя: правка vhost/шаблона = пере-рендер из репозитория + E2E-проверка, не «починить только на сервере». Бэкапы vhost не оставлять в `sites-enabled` (nginx подхватит → conflicting server name).
+Deploy rule: vhost/template edit = re-render from repo + E2E check, not "fix only on server". Do not leave vhost backups in `sites-enabled` (nginx will pick up → conflicting server name).
 
 ---
 
-## 11. Логи (общая политика)
+## 11. Logs (general policy)
 
-| Сервис | Где | Ротация |
-|--------|-----|---------|
-| Flexisip | docker logs / journal | по политике хоста |
+| Service | Where | Rotation |
+|--------|-------|----------|
+| Flexisip | docker logs / journal | per host policy |
 | LIME | `…/log/lime-server/lime-<domain>.log` (+ access) | daily, rotate 2, **maxage 2** |
 | File-transfer | `…/log/…/hft-<domain>.log` | daily, rotate 2, **maxage 2** |
-| nginx | штатный logrotate | — |
+| nginx | standard logrotate | — |
 
-Отключение LIME/HFT: `LogLevel::DISABLED` в conf домена (перезапуск не нужен). Уровень `MESSAGE` у LIME пишет SIP-идентичность — поэтому хранение не дольше 2 суток.
+Disable LIME/HFT: `LogLevel::DISABLED` in domain conf (no restart needed). LIME `MESSAGE` level writes SIP identity — hence storage no longer than 2 days.
 
 ---
 
-## 12. Checklist и типичные грабли
+## 12. Checklist and common pitfalls
 
-### Быстрый health
+### Quick health
 
 ```bash
-# Каталог
+# Catalog
 curl -fsS "https://<catalog-host>/v1/resolve?domain=<domain>"
 
 # Registrar binding
-redis-cli ttl "fs:<user>@<domain>"                    # ожидается порядок года
+redis-cli ttl "fs:<user>@<domain>"                    # expected order of year
 redis-cli HLEN "fs:conference-focus@<domain>"         # == 1
-redis-cli info persistence | grep aof_enabled         # 1 — персистентность есть
+redis-cli info persistence | grep aof_enabled         # 1 — persistence present
 docker inspect -f '{{.HostConfig.Binds}}' xmobile-redis  # xmobile-redis-data:/data
-ss -tlnp | grep 6379                                  # только 127.0.0.1
+ss -tlnp | grep 6379                                  # only 127.0.0.1
 
 # Push / fork-late
 docker logs <flexisip> 2>&1 | grep -iE 'push|firebase|fork-late' | tail
 
-# LIME жив (ожидается 401 + Digest)
+# LIME alive (expected 401 + Digest)
 curl -sk --resolve <domain>:443:<node-ip> -X POST \
   -H "From: sip:<user>@<domain>;gr=test" \
   "https://<domain>/lime-server/lime-server.php" -D - -o /dev/null
 
-# File-transfer жив (ожидается 401, не 404/413)
+# File-transfer alive (expected 401, not 404/413)
 curl -sk --http1.1 --resolve <domain>:443:<node-ip> -o /dev/null -w '%{http_code}\n' \
   "https://<domain>/file-transfer/hft.php"
 ```
 
-### Грабли
+### Pitfalls
 
-| # | Проблема | Решение |
-|---|----------|---------|
-| 1 | Domain whitelist в Forward для INVITE | Запрещено; только block SUBSCRIBE→linphone.org |
-| 2 | `fallback-route` | Не ставить на 2.6 (crash / mid-call death) |
-| 3 | `fork-late=false` | Push-wake не успевает → 503; держать `true` |
-| 4 | `max-expires` ~ час | Binding умирает → 404; год (`31536000`) |
-| 5 | `turn_enabled=false` у домена | Нет relay → нет звука при жёстком NAT |
-| 6 | MediaRelay выкл + private ICE host | RTP на немаршрутизируемый адрес → sent>0 received=0 |
-| 7 | Дубли `fs:conference-focus@…` | DEL + restart; `state-directory` на volume |
-| 8 | Нет GRUU / пустой `unique-id` | Conference 603 Decline |
-| 9 | Нет RegEvent на :6065 | Междоменный FlexisipChat зависает (489) |
-| 10 | `AUTH_REALM` ≠ domain аккаунта | HFT/LIME вечный 401 |
-| 11 | nginx/PHP limit < hft | 413 до нормальной ошибки приложения |
-| 12 | Path/RR host ≠ DNS SAN сертификата | Нет 180 → caller 408; advertize DNS-имя, pin hosts |
-| 13 | LAN IP в `auth-domains` | Двойной 401 на public path; LAN только в aliases/transport |
-| 14 | Coturn `external-ip` без private за NAT | Неверный XOR-RELAYED-ADDRESS |
-| 15 | Узкий sdp-port-range с чётным max | RTCP = RTP+1; max делать нечётным |
-| 16 | Мусорный PSTN/scanner INVITE на lab | Резать на firewall/PBX, не whitelist доменов на Flexisip |
-| 17 | Образ conference без libvpx | Нет VP8 → A/V рвётся |
-| 18 | ICE на conference focus | Не завершается с NAT-клиентами → патч no-ICE |
-| 19 | Redis без volume/AOF | Рестарт/пересоздание → пропали bindings и `fs:conference-focus` → 404 на входящие/группу; volume + AOF |
-| 20 | Redis `-p 6379:6379` наружу | Redis без пароля → RCE/майнер; только `-p 127.0.0.1:6379:6379` |
+| # | Problem | Solution |
+|---|---------|----------|
+| 1 | Domain whitelist in Forward for INVITE | Forbidden; only block SUBSCRIBE→linphone.org |
+| 2 | `fallback-route` | Do not set on 2.6 (crash / mid-call death) |
+| 3 | `fork-late=false` | Push-wake does not make it → 503; keep `true` |
+| 4 | `max-expires` ~ hour | Binding dies → 404; year (`31536000`) |
+| 5 | `turn_enabled=false` for domain | No relay → no audio on hard NAT |
+| 6 | MediaRelay off + private ICE host | RTP to unroutable address → sent>0 received=0 |
+| 7 | Duplicates `fs:conference-focus@…` | DEL + restart; `state-directory` on volume |
+| 8 | No GRUU / empty `unique-id` | Conference 603 Decline |
+| 9 | No RegEvent on :6065 | Inter-domain FlexisipChat hangs (489) |
+| 10 | `AUTH_REALM` ≠ account domain | HFT/LIME eternal 401 |
+| 11 | nginx/PHP limit < hft | 413 before normal app error |
+| 12 | Path/RR host ≠ DNS SAN cert | No 180 → caller 408; advertize DNS name, pin hosts |
+| 13 | LAN IP in `auth-domains` | Double 401 on public path; LAN only in aliases/transport |
+| 14 | Coturn `external-ip` without private behind NAT | Wrong XOR-RELAYED-ADDRESS |
+| 15 | Narrow sdp-port-range with even max | RTCP = RTP+1; make max odd |
+| 16 | Junk PSTN/scanner INVITE on lab | Cut on firewall/PBX, not domain whitelist on Flexisip |
+| 17 | Conference image without libvpx | No VP8 → A/V breaks |
+| 18 | ICE on conference focus | Does not complete with NAT-clients → no-ICE patch |
+| 19 | Redis without volume/AOF | Restart/recreate → bindings and `fs:conference-focus` lost → 404 on incoming/groups; volume + AOF |
+| 20 | Redis `-p 6379:6379` outward | Redis without password → RCE/miner; only `-p 127.0.0.1:6379:6379` |
 
-### Версии (ориентир lab)
+### Versions (lab reference)
 
-- Flexisip: **2.6.x** (pin; 2.7 alpha в lab давал process restart на inter-domain fork).
-- Conference: образ с VP8 + патчи wake/no-ICE.
+- Flexisip: **2.6.x** (pin; 2.7 alpha in lab gave process restart on inter-domain fork).
+- Conference: image with VP8 + wake/no-ICE patches.
 - LIME server: **release/1.3**.
 
 ---
 
-## 13. Внешние ссылки
+## 13. External links
 
-| Тема | Где |
-|------|-----|
+| Topic | Where |
+|------|-------|
 | Flexisip Configuration | [wiki](https://wiki.linphone.org/xwiki/wiki/public/view/Flexisip/) |
 | Conference server | [wiki](https://wiki.linphone.org/xwiki/wiki/public/view/Flexisip/Conference%20server/) |
 | Push notifications (Flexisip) | [wiki](https://wiki.linphone.org/xwiki/wiki/public/view/Flexisip/Core%20servers/Configuration/Push%20notifications/) |
@@ -494,11 +496,11 @@ curl -sk --http1.1 --resolve <domain>:443:<node-ip> -o /dev/null -w '%{http_code
 
 ---
 
-## 14. Backlog (серверная часть)
+## 14. Backlog (server side)
 
-1. Антиспам фаза 1 — модуль проверки регистрации вызывающего (strict+tag), DoSProtection, регресс федерации и спуф.
-2. Антиспам фазы 2–4 — клиент (classifier, ЧС, UX).
-3. TURN auth (убрать открытый `no-auth` с публичных Coturn).
-4. Per-user antispam override (Admin API), sync ЧС между устройствами.
-5. Расширение пула портов Coturn при росте concurrent relay.
-6. Brand/catalog defaults: `conferenceFactoryUri` и `lime_server_url` без ручного Advanced.
+1. Anti-spam phase 1 — caller registration check module (strict+tag), DoSProtection, federation and spoof regression.
+2. Anti-spam phases 2–4 — client (classifier, blacklist, UX).
+3. TURN auth (remove open `no-auth` from public Coturn).
+4. Per-user antispam override (Admin API), blacklist sync between devices.
+5. Expand Coturn port pool as concurrent relay load grows.
+6. Brand/catalog defaults: `conferenceFactoryUri` and `lime_server_url` without manual Advanced configuration.

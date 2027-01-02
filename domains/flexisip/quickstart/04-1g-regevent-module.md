@@ -1,4 +1,4 @@
-Шаг 4: Модуль RegEvent
+Step 4: RegEvent Module
 
 ```bash
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
@@ -10,4 +10,4 @@ regevent-server=sip:127.0.0.1:6065;transport=tcp
 EOF
 ```
 
-`RegEvent` отвечает на `SUBSCRIBE event:reg` (проверка регистрации вызывающего антиспамом PLACEHOLDER_PROD_SERVER). Без него SUBSCRIBE возвращает 489, и входящий INVITE получает 403 Caller not registered.
+`RegEvent` handles `SUBSCRIBE event:reg` (caller registration check by anti-spam PLACEHOLDER_PROD_SERVER). Without it, SUBSCRIBE returns 489, and incoming INVITE gets 403 Caller not registered.

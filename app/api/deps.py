@@ -1,2 +1,2 @@
-# deps.py: пока пуст. Зависимости появятся в Фазе 3 (tools)
-# или Фазе 5 (админка).
+# deps.py: currently empty. Dependencies will appear in Phase 3 (tools)
+# or Phase 5 (admin panel).

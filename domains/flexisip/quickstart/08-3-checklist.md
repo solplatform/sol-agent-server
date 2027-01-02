@@ -1,4 +1,4 @@
-Шаг 8: Полный чеклист после установки
+Step 8: Full checklist after installation
 
 ```bash
 curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health

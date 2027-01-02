@@ -33,8 +33,8 @@ The server will be available at `http://0.0.0.0:8000`.
 - `POST /api/chat` — body `{"domain": "flexisip", "question": "...", "k": 4}`
   → `{"domain": "flexisip", "chunks": [{"text", "source", "score"}]}`
 
-> Аутентификации пока нет (см. `app/core/security.py`); на проде ограничивайте доступ
-> на уровне nginx / firewall.
+> No authentication yet (see `app/core/security.py`); restrict access at the nginx /
+> firewall level in production.
 
 ## Documentation
 

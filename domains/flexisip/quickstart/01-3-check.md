@@ -1,4 +1,4 @@
-Шаг 1.3: Проверка
+Step 1.3: Verification
 
 ```bash
 sudo docker run --rm hello-world
@@ -8,4 +8,4 @@ mysql --version
 /usr/sbin/nginx -v
 ```
 
-`nginx` лежит в `/usr/sbin`, которого нет в PATH non-root SSH — звать по полному пути (или через `sudo`).
+`nginx` is located in `/usr/sbin`, which is not in the PATH for non-root SSH sessions — call it by full path (or via `sudo`).

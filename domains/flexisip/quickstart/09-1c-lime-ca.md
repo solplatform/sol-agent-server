@@ -1,4 +1,4 @@
-Шаг 9: LIME — CA и права
+Step 9: LIME — CA and permissions
 
 ```bash
 sudo cp /etc/ssl/certs/ca-certificates.crt /etc/xmobile-lime/cafile.pem

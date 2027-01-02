@@ -1,4 +1,4 @@
-Шаг 2: Установка MySQL / MariaDB
+Step 2: MySQL / MariaDB Installation
 
 ```bash
 sudo apt install -y mysql-server || sudo apt install -y mariadb-server

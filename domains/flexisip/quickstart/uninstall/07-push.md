@@ -1,4 +1,4 @@
-Шаг 7: Удаление — Push (FCM)
+Step 7: Uninstall — Push (FCM)
 
 ```bash
 sudo systemctl disable --now flexisip-fetch-firebase.service 2>/dev/null || true

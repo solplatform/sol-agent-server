@@ -1,6 +1,6 @@
-Шаг 4: Конфигурация (Registrar)
+Step 4: Configuration (Registrar)
 
-Дописать в `/etc/flexisip/flexisip.conf`:
+Append to `/etc/flexisip/flexisip.conf`:
 
 ```bash
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
@@ -20,4 +20,4 @@ unique-id-parameters=+sip.instance
 EOF
 ```
 
-`max-expires=31536000` (год) — только с персистентным Redis (шаг 3): иначе рестарт теряет bindings, а клиент не перерегистрируется год.
+`max-expires=31536000` (1 year) — only with persistent Redis (step 3): otherwise a restart loses bindings and the client won't re-register for a year.

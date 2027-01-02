@@ -1,4 +1,4 @@
-Шаг 8: Firewall (UFW)
+Step 8: Firewall (UFW)
 
 ```bash
 set -e
@@ -11,4 +11,4 @@ sudo install -d /etc/xmobile
 sudo touch /etc/xmobile/.net_configured
 ```
 
-Откройте те же порты в security group провайдера. 6379 (redis) и 3306 (mysql) наружу не открывать.
+Open the same ports in the provider's security group. Do not expose 6379 (redis) and 3306 (mysql) externally.

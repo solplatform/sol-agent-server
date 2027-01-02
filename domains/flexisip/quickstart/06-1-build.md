@@ -1,4 +1,4 @@
-Шаг 6: Сборка
+Step 6: Build
 
 ```bash
 test -d xmobile-admin/.git || git clone https://github.com/solplatform/xmobile-admin.git

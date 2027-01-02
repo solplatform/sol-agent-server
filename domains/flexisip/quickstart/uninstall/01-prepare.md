@@ -1,4 +1,4 @@
-Шаг 1: Удаление — остановка сервисов и пакеты
+Step 1: Uninstall — stop services and packages
 
 ```bash
 sudo systemctl disable --now docker docker.socket mariadb mysql nginx 2>/dev/null || true

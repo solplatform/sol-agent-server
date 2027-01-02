@@ -1,4 +1,4 @@
-Шаг 4: Модуль Forward
+Step 4: Forward Module
 
 ```bash
 sudo tee -a /etc/flexisip/flexisip.conf >/dev/null <<'EOF'
@@ -11,4 +11,4 @@ filter=!(request.method == 'SUBSCRIBE' && request.uri.domain contains 'linphone.
 EOF
 ```
 
-Без `Forward` Flexisip не отправляет запросы во внешние домены; `default-transport=tcp` и фильтр только для SUBSCRIBE linphone.org.
+Without `Forward`, Flexisip does not send requests to external domains; `default-transport=tcp` and filter only for SUBSCRIBE linphone.org.

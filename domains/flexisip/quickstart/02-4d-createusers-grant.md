@@ -1,4 +1,4 @@
-Шаг 2: Создание пользователей (GRANT)
+Step 2: Create Users (GRANT)
 
 ```bash
 sudo mysql <<'SQL'

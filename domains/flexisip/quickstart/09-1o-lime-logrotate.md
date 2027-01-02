@@ -1,4 +1,4 @@
-Шаг 9: LIME — логи 2 суток
+Step 9: LIME — logs for 2 days
 
 ```bash
 sudo tee /etc/logrotate.d/xmobile-lime >/dev/null <<'EOF'

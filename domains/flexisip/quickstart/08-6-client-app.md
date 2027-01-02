@@ -1,14 +1,14 @@
-Шаг 8: Приглашение и клиент SolSIP (XMobile)
+Step 8: Invitation and SolSIP (XMobile) client
 
-Установите: https://solplatform.github.io/#apps
+Install: https://solplatform.github.io/#apps
 
-Данные для регистрации:
-Логин: admin
-Пароль: <admin-password>
-Домен: <domain>
+Registration credentials:
+Login: admin
+Password: <admin-password>
+Domain: <domain>
 
-Остальные параметры оставьте по умолчанию. LIME-шифрование включено по умолчанию — полное p-2-p.
+Leave all other parameters at their defaults. LIME encryption is enabled by default — full p-2-p.
 
-Пароль можно будет потом сменить: «Настройки аккаунта → Расширенные настройки → Сменить пароль».
+The password can be changed later: "Account Settings → Advanced Settings → Change Password".
 
-Проверка: после входа REGISTER должен стать зелёным; для звонка/чата создайте второго абонента в Admin.
+Verification: after login, REGISTER should turn green; to make a call/chat, create a second user in Admin.

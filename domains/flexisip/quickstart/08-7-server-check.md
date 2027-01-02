@@ -1,4 +1,4 @@
-Шаг 8: Проверка поднятого сервера
+Step 8: Checking the running server
 
 ```bash
 curl -kfsS https://PLACEHOLDER_ADMIN_HOST/health
@@ -11,4 +11,4 @@ sudo journalctl -u xmobile-admin -n 50 --no-pager
 tail -20 ~/.solagent/actions.log 2>/dev/null
 ```
 
-Ожидаемо: health 200, admin active, контейнеры Up, порты слушают, нет ERROR.
+Expected: health 200, admin active, containers Up, ports listening, no ERROR.

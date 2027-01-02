@@ -12,34 +12,34 @@ from app.config import get_settings
 from app.core.logging import setup_logger
 
 try:
-    # ChromaDB кэширует persistent-систему в процессе по пути БД
+    # ChromaDB caches the persistent system in-process by DB path
     from chromadb.api.shared_system_client import SharedSystemClient
 except Exception:  # pragma: no cover
     SharedSystemClient = None  # type: ignore
 
 logger = setup_logger("solagent.rag")
 
-# stamp файла chroma.sqlite3 (mtime_ns, size, inode) по пути БД:
-# при переиндексации без рестарта файл подменяется → сбрасываем кэш Chroma
+# stamp of chroma.sqlite3 file (mtime_ns, size, inode) by DB path:
+# on reindex without restart the file is swapped → reset Chroma cache
 _db_stamps: dict[str, tuple] = {}
 
 COLLECTION_NAME = "langchain"
 EMBEDDING_MODEL = "BAAI/bge-m3"
 CHUNK_SIZE = 600
 CHUNK_OVERLAP = 150
-# cosine: bge-m3 обучена под cosine similarity, эмбеддинги нормализуются ниже
+# cosine: bge-m3 is trained for cosine similarity, embeddings are normalized below
 COLLECTION_METADATA = {"hnsw:space": "cosine"}
 # "commands for step 12: ..." / "шаг 3 ..."
 STEP_QUERY_RE = re.compile(r"(?:step|шаг)\s*(\d+)", re.IGNORECASE)
-# Запрос установщика SolAgent: "shell commands 01- quickstart Docker"
+# Installer query: "shell commands 01- quickstart Docker"
 INSTALLER_STEP_QUERY_RE = re.compile(
     r"(?:shell\s+commands|quickstart)\s+(\d{2})-", re.IGNORECASE
 )
-# Запрос команд удаления шага: "uninstall/remove/удалить ... step N"
+# Uninstall/remove commands for step N: "uninstall/remove/удалить ... step N"
 UNINSTALL_QUERY_RE = re.compile(r"(?:uninstall|remove|удал\w*)", re.IGNORECASE)
-# Вход/пароль администратора `admin` (xmobile-admin / клиент SolSIP):
-# "не могу зайти под admin, логин или пароль неверные", "reset admin password",
-# "вход админ". Возвращает диагностику входа + SQL-upsert пароля.
+# Admin login/password `admin` (xmobile-admin / SolSIP client):
+# "can't login as admin, login or password incorrect", "reset admin password",
+# "admin login". Returns login diagnostics + SQL-upsert password.
 ADMIN_LOGIN_QUERY_RE = re.compile(
     r"(?:\badmin\b|\bадмин\w*)[^\n]{0,40}"
     r"(?:login|log\s*in|sign\s*in|password|passwd|credential|"
@@ -48,7 +48,7 @@ ADMIN_LOGIN_QUERY_RE = re.compile(
     r"[^\n]{0,40}(?:\badmin\b|\bадмин\w*)",
     re.IGNORECASE,
 )
-# Детерминированные спец-запросы установщика/клиента: фиксированные файлы.
+# Deterministic special queries (installer/client): fixed files.
 PLAN_QUERY_RE = re.compile(
     r"(?:installation\s+plan|план\s+установки|00-plan)", re.IGNORECASE
 )
@@ -67,13 +67,13 @@ SERVER_CHECK_QUERY_RE = re.compile(
     r"|(?:провер\w*\s+(?:поднят\w*\s+|работающ\w*\s+)?сервер)",
     re.IGNORECASE,
 )
-# Режим «Исследование среды»: детерминированный чек-лист 00-research.md
+# "Research environment" mode: deterministic checklist 00-research.md
 RESEARCH_QUERY_RE = re.compile(
     r"(?:\bresearch\b|environment\s+(?:checklist|facts|audit)"
     r"|исследовани\w*\s+сред\w*|аудит\s+сервер\w*|проверк\w*\s+окружени\w*)",
     re.IGNORECASE,
 )
-# Режим «Диагностика»: детерминированная карта симптомов 00-diagnostics.md
+# "Diagnostics" mode: deterministic symptom map 00-diagnostics.md
 DIAGNOSTICS_QUERY_RE = re.compile(
     r"(?:\bdiagnos\w*|\btroubleshoot\w*|диагностик\w*|не\s+работает|что\s+сломано)",
     re.IGNORECASE,
@@ -83,7 +83,7 @@ _embeddings: Optional[SentenceTransformerEmbeddings] = None
 
 
 def get_embeddings() -> SentenceTransformerEmbeddings:
-    """Singleton эмбеддингов: одна копия модели bge-m3 на процесс (все домены)."""
+    """Embeddings singleton: one copy of bge-m3 model per process (all domains)."""
     global _embeddings
     if _embeddings is None:
         logger.info(f"Loading embedding model {EMBEDDING_MODEL}...")
@@ -106,10 +106,10 @@ def _parse_pdf(pdf_path: Path) -> Optional[str]:
 
 
 def collect_documents(domain_path: Path) -> list[Document]:
-    """Собрать .md/.txt/.pdf рекурсивно (без дублей и служебных папок).
+    """Collect .md/.txt/.pdf recursively (no duplicates and no system folders).
 
-    Пропускает каталоги/файлы, начинающиеся с `_` или `.`, а также
-    `chroma_db` и `logs`.
+    Skips directories/files starting with `_` or `.`, and
+    `chroma_db` and `logs`.
     """
     documents: list[Document] = []
     skip_dirs = {"chroma_db", "logs"}
@@ -134,8 +134,8 @@ def collect_documents(domain_path: Path) -> list[Document]:
 
 class RAGEngine:
     def __init__(self):
-        # Модель эмбеддингов НЕ загружается здесь — лениво через get_embeddings(),
-        # чтобы dry-run и неиспользуемые домены не тратили память и время.
+        # Embedding model NOT loaded here — lazily via get_embeddings(),
+        # so dry-run and unused domains don't waste memory and time.
         self.splitter = RecursiveCharacterTextSplitter(
             chunk_size=CHUNK_SIZE,
             chunk_overlap=CHUNK_OVERLAP,
@@ -160,10 +160,10 @@ class RAGEngine:
         documents = self._collect_documents(domain_path)
         if not documents:
             raise FileNotFoundError(f'No files in domain: {domain_name}')
-        # chunk_index/chunk_count: позиция чанка внутри файла. Нужны, чтобы
-        # детерминированные источники (00-plan.md, 00-diagnostics.md, шаги) можно
-        # было собирать из нескольких чанков в правильном порядке (файл может быть
-        # больше CHUNK_SIZE — 600 символов больше не являются лимитом файла).
+        # chunk_index/chunk_count: position of chunk within file. Needed so that
+        # deterministic sources (00-plan.md, 00-diagnostics.md, steps) can be
+        # assembled from multiple chunks in the correct order (file may be
+        # larger than CHUNK_SIZE — 600 chars is no longer a file limit).
         split_docs: list[Document] = []
         for doc in documents:
             parts = self.splitter.split_documents([doc])
@@ -182,9 +182,9 @@ class RAGEngine:
         return {"files": len(documents), "chunks": len(split_docs)}
 
     def reindex_domain(self, domain_name: str) -> dict:
-        """Атомарная переиндексация: сборка в chroma_db.tmp -> swap.
+        """Atomic reindex: build in chroma_db.tmp → swap.
 
-        При любой ошибке старый индекс (`chroma_db/`) остаётся нетронутым.
+        On any error, the old index (`chroma_db/`) remains untouched.
         """
         domain_path = self._get_domain_path(domain_name)
         db_path = domain_path / 'chroma_db'
@@ -223,10 +223,10 @@ class RAGEngine:
         return {"domain": domain_name, "chunks": stats["chunks"], "files": stats["files"]}
 
     def _open_collection(self, db_path: Path) -> Chroma:
-        # ChromaDB 1.x кэширует System по identifier (persist_directory) в процессе.
-        # После атомарной подмены chroma_db/ (reindex без рестарта) старый System
-        # указывает на удалённые сегменты → "Missing metadata segment".
-        # Отслеживаем stamp chroma.sqlite3 и сбрасываем кэш при его изменении.
+        # ChromaDB 1.x caches the System by identifier (persist_directory) in-process.
+        # After atomic swap of chroma_db/ (reindex without restart), the old System
+        # points to deleted segments → "Missing metadata segment".
+        # Track chroma.sqlite3 stamp and reset cache on change.
         sqlite_path = db_path / 'chroma.sqlite3'
         key = str(db_path)
         try:
@@ -251,7 +251,7 @@ class RAGEngine:
         )
 
     def _step_sources(self, domain_path: Path, step: int) -> list[str]:
-        """Split-файлы шага N: `quickstart/NN-<digit>*.md` (без index/checkcommand)."""
+        """Step N split files: `quickstart/NN-<digit>*.md` (no index/checkcommand)."""
         qs_dir = domain_path / 'quickstart'
         if not qs_dir.exists():
             return []
@@ -259,14 +259,14 @@ class RAGEngine:
         for p in sorted(qs_dir.glob(f"{step:02d}-*.md")):
             name = p.name
             if not re.match(rf"^{step:02d}-\d", name):
-                continue  # index-файл (01-prepare.md и т.п.)
+                continue  # index file (01-prepare.md, etc.)
             if "checkcommand" in name:
                 continue
             sources.append(f"quickstart/{name}")
         return sources
 
     def _uninstall_step_sources(self, domain_path: Path, step: int) -> list[str]:
-        """Команды удаления шага N: `quickstart/uninstall/NN-*.md`."""
+        """Step N uninstall commands: `quickstart/uninstall/NN-*.md`."""
         uninstall_dir = domain_path / "quickstart" / "uninstall"
         if not uninstall_dir.exists():
             return []
@@ -276,12 +276,12 @@ class RAGEngine:
         ]
 
     def _fixed_sources(self, domain_path: Path, question: str) -> list[str]:
-        """Детерминированные источники для plan/about/client/research/diagnostics/admin-login."""
+        """Deterministic sources for plan/about/client/research/diagnostics/admin-login."""
         if ADMIN_LOGIN_QUERY_RE.search(question):
-            # Симптом/сброс пароля admin: карта диагностики (проверки) +
-            # канонический SQL-upsert пароля (шаг 6). Проверяется раньше
-            # DIAGNOSTICS: запрос вида "diagnostics troubleshooting admin login"
-            # должен вернуть оба файла, а не только 00-diagnostics.md.
+            # Admin password symptom/reset: diagnostics map (checks) +
+            # canonical SQL-upsert password (step 6). Checked before
+            # DIAGNOSTICS: query like "diagnostics troubleshooting admin login"
+            # should return both files, not just 00-diagnostics.md.
             admin_sources: list[str] = []
             if (domain_path / "00-diagnostics.md").exists():
                 admin_sources.append("00-diagnostics.md")
@@ -319,14 +319,14 @@ class RAGEngine:
         return []
 
     def search(self, domain_name: str, question: str, k: int = 4) -> list[dict]:
-        """Поиск по базе знаний домена.
+        """Search domain knowledge base.
 
-        Возвращает chunks с relevance score. Для новых коллекций используется
-        cosine + нормализованные эмбеддинги (score в [-1, 1]).
+        Returns chunks with relevance score. For new collections,
+        cosine + normalized embeddings are used (score in [-1, 1]).
 
-        Спецслучай установщика: запрос `commands for step N` (или `шаг N`)
-        возвращает ВСЕ split-файлы шага N в порядке имён (k=4 недостаточно,
-        если шаг разбит на 5-11 файлов). Отключается RAG_STEP_EXPANSION=false.
+        Installer special case: query `commands for step N` (or `шаг N`)
+        returns ALL split files for step N in filename order (k=4 is insufficient
+        if the step is split into 5-11 files). Disable with RAG_STEP_EXPANSION=false.
         """
         domain_path = self._get_domain_path(domain_name)
         db_path = domain_path / 'chroma_db'
@@ -359,8 +359,8 @@ class RAGEngine:
             fixed_sources = self._fixed_sources(domain_path, question)
 
         if step_sources:
-            # Все чанки всех файлов шага, в порядке имён файлов и chunk_index
-            # (файл шага может быть длиннее CHUNK_SIZE).
+            # All chunks of all step files, in filename order and chunk_index
+            # (step file may be longer than CHUNK_SIZE).
             results = db.similarity_search_with_relevance_scores(
                 query=question,
                 k=total,
@@ -374,9 +374,9 @@ class RAGEngine:
                 )
             )
         elif fixed_sources:
-            # Детерминированные файлы (00-plan.md, 00-about*.md, 00-diagnostics.md,
-            # 00-research.md и т.п.) возвращаются ПОЛНОСТЬЮ, даже если файл
-            # разбит на несколько чанков: в порядке исходных файлов и chunk_index.
+            # Deterministic files (00-plan.md, 00-about*.md, 00-diagnostics.md,
+            # 00-research.md, etc.) are returned IN FULL, even if the file
+            # is split into multiple chunks: in original file order and chunk_index.
             results = db.similarity_search_with_relevance_scores(
                 query=question,
                 k=total,

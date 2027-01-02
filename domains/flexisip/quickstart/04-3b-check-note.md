@@ -1,8 +1,8 @@
-Шаг 4: Проверка (рекомендации)
+Step 4: Check (recommendations)
 
-> **Примечание:** Если Flexisip уже установлен — не перезаписывайте конфиг без бэкапа; проверьте `flexisip.conf` и перезапустите только при изменении:
+> **Note:** If Flexisip is already installed — do not overwrite the config without a backup; check `flexisip.conf` and restart only if changes were made:
 > ```bash
 > sudo cp /etc/flexisip/flexisip.conf /etc/flexisip/flexisip.conf.bak
-> # ... вносите изменения ...
+> # ... make changes ...
 > sudo systemctl restart flexisip
 > ```

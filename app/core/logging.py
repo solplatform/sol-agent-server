@@ -9,10 +9,10 @@ _FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 
 
 def _configure_root() -> logging.Logger:
-    """Настроить корневой логгер `solagent` (консоль + файл) один раз."""
+    """Configure root logger `solagent` (console + file) once."""
     root = logging.getLogger("solagent")
     root.setLevel(logging.DEBUG)
-    # Не пробрасывать в logging.lastResort/root — иначе строки дублируются
+    # Do not propagate to logging.lastResort/root — otherwise lines are duplicated
     root.propagate = False
 
     if root.handlers:
@@ -39,10 +39,10 @@ def _configure_root() -> logging.Logger:
 
 
 def setup_logger(name: str = "solagent") -> logging.Logger:
-    """Вернуть логгер с единой конфигурацией.
+    """Return a logger with unified configuration.
 
-    Handlers живут только на корневом `solagent`; дочерние логгеры
-    (`solagent.rag`, `solagent.chat`, ...) пропагируют в него — без дублей.
+    Handlers live only on the root `solagent`; child loggers
+    (`solagent.rag`, `solagent.chat`, ...) propagate to it — no duplicates.
     """
     _configure_root()
     logger = logging.getLogger(name)

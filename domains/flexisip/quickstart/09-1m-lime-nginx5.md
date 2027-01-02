@@ -1,4 +1,4 @@
-Шаг 9: LIME — nginx vhost (5/5): включить
+Step 9: LIME — nginx vhost (5/5): enable
 
 ```bash
 sudo ln -sfn /etc/nginx/sites-available/lime-<domain>.conf /etc/nginx/sites-enabled/lime-<domain>.conf
@@ -7,4 +7,4 @@ sudo systemctl enable --now nginx
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-`default` (его правил certbot на шаге 4) перехватывает `<domain>` и отдаёт 404 — удаляем, чтобы отвечал LIME.
+The `default` (certbot rules from step 4) intercepts `<domain>` and returns 404 — remove it so LIME responds.

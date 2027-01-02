@@ -1,4 +1,4 @@
-Шаг 9: LIME — PHP и каталоги
+Step 9: LIME — PHP and directories
 
 ```bash
 sudo apt-get update -qq && sudo apt-get install -y php-fpm php-mysql

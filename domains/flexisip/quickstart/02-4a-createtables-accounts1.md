@@ -1,4 +1,4 @@
-Шаг 2: Создание таблиц (accounts, часть 1)
+Step 2: Create Tables (accounts, part 1)
 
 ```bash
 cat > /tmp/acc.sql <<'SQL'

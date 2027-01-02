@@ -1,4 +1,4 @@
-Шаг 9: Удаление — Conference и LIME
+Step 9: Uninstall — Conference and LIME
 
 ```bash
 sudo docker rm -f xmobile-flexisip-conference 2>/dev/null || true

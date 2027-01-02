@@ -1,4 +1,4 @@
-Шаг 2: Удаление — база и пользователи MySQL
+Step 2: Uninstall — MySQL database and users
 
 ```bash
 sudo mysql <<'SQL'

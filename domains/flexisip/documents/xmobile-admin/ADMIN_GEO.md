@@ -1,44 +1,44 @@
-# xmobile-admin — геолокация
+# xmobile-admin — geolocation
 
-Геолокация по IP — **только** через xmobile-admin и локальную базу **Sypex Geo City**. Клиент не ходит во внешние Geo API и **не** запрашивает runtime-permission на геолокацию.
+Geolocation by IP — **only** through xmobile-admin and local **Sypex Geo City** database. Client does not call external Geo APIs and **does not** request runtime geolocation permission.
 
 ---
 
-## 1. Зачем Sypex
+## 1. Why Sypex
 
-| Критерий | Выбор |
+| Criterion | Choice |
 |----------|--------|
-| Точность РФ/СНГ | высокая |
-| Внешние API / ключи | нет |
-| Лицензия | не требуется (бесплатная база) |
-| Приватность | lookup на своём сервере |
-| Обновление | периодически (API или timer), ориентир раз в месяц |
+| RF/CIS accuracy | high |
+| External APIs / keys | none |
+| License | not required (free database) |
+| Privacy | lookup on own server |
+| Update | periodic (API or timer), target once per month |
 
-Формат lookup: `SxGeoCity.dat` (v2.2+). Для dropdown стран/регионов/городов — pre-built hierarchy JSON из TSV (`SxGeo_Info`).
+Lookup format: `SxGeoCity.dat` (v2.2+). For country/region/city dropdown — pre-built hierarchy JSON from TSV (`SxGeo_Info`).
 
 ---
 
-## 2. Поток клиента
+## 2. Client flow
 
-1. `GET /v1/admin/myip` → IP клиента (как его видит сервер).
+1. `GET /v1/admin/myip` → client IP (as seen by server).
 2. `GET /v1/admin/geo?ip=…` → `{ country, region, city, lat?, lng? }`.
-3. Кэш на клиенте (отдельные prefs гео, TTL **24 ч**).
+3. Cache on client (separate geo prefs, TTL **24 h**).
 
 Dropdown (ID-based cascade):
 
-1. `GET /v1/admin/geo/countries` → spinner стран.
-2. Выбор страны → `GET /v1/admin/geo/regions?country_id=…`.
-3. Выбор региона → `GET /v1/admin/geo/cities?region_id=…`.
+1. `GET /v1/admin/geo/countries` → country spinner.
+2. Country selection → `GET /v1/admin/geo/regions?country_id=…`.
+3. Region selection → `GET /v1/admin/geo/cities?region_id=…`.
 
-Каскад на клиенте устойчив к порядку (geo раньше countries или наоборот). Debounce на ручной выбор Spinner. Отмена устаревших запросов при смене выбора.
+Client-side cascade is robust to order (geo before countries or vice versa). Debounce on manual Spinner selection. Cancel stale requests on selection change.
 
-**Критично:** сброс кэша гео — только метод, чистящий **geo-prefs**. Нельзя `pm clear` / полный `SharedPreferences.clear()` — сотрёт аккаунты, чаты, настройки.
+**Critical:** geo cache reset — only the method that clears **geo-prefs**. Do not use `pm clear` / full `SharedPreferences.clear()` — it wipes accounts, chats, settings.
 
-Локальные/частные IP (loopback, RFC1918) → пустой geo-результат (ожидаемо).
+Local/private IPs (loopback, RFC1918) → empty geo result (expected).
 
 ---
 
-## 3. API (детали ответов)
+## 3. API (response details)
 
 ### `GET /v1/admin/myip`
 
@@ -46,19 +46,19 @@ Dropdown (ID-based cascade):
 { "ip": "<client-ip>" }
 ```
 
-Auth: нет.
+Auth: none.
 
 ### `GET /v1/admin/geo?ip=`
 
-Lookup в `SxGeoCity.dat`. Пустой результат, если IP не найден (VPN/proxy и т.п.) — поля остаются пустыми на клиенте.
+Lookup in `SxGeoCity.dat`. Empty result if IP not found (VPN/proxy, etc.) — fields remain empty on client.
 
-Auth: нет.
+Auth: none.
 
 ### `GET /v1/admin/geo/list`
 
-Полная иерархия из hierarchy-кэша (countries → regions → cities).
+Full hierarchy from hierarchy cache (countries → regions → cities).
 
-Auth: нет.
+Auth: none.
 
 ### `GET /v1/admin/geo/countries`
 
@@ -66,11 +66,11 @@ Auth: нет.
 { "countries": [ { "country": "RU" }, … ] }
 ```
 
-(В клиентской модели также используют numeric `id` из hierarchy — см. regions/cities по id.)
+(B client model also uses numeric `id` from hierarchy — see regions/cities by id.)
 
 ### `GET /v1/admin/geo/regions`
 
-- `?country=RU` (ISO) или `?country_id=<id>`
+- `?country=RU` (ISO) or `?country_id=<id>`
 
 ```json
 { "regions": [ { "region_id": …, "region": "…" }, … ] }
@@ -78,7 +78,7 @@ Auth: нет.
 
 ### `GET /v1/admin/geo/cities`
 
-- `?region_id=<id>` или `?country=…&region=…`
+- `?region_id=<id>` or `?country=…&region=…`
 
 ```json
 { "cities": [ { "city_id": …, "city": "…" }, … ] }
@@ -86,51 +86,51 @@ Auth: нет.
 
 ### `POST /v1/admin/geo/update`
 
-Auth: **Bearer admin**. Скачивает city zip + info zip, атомарно обновляет `.dat` и hierarchy JSON.
+Auth: **Bearer admin**. Downloads city zip + info zip, atomically updates `.dat` and hierarchy JSON.
 
 ```json
 { "ok": true, "message": "geo database updated successfully" }
 ```
 
-Env (сервер):
+Env (server):
 
-| Переменная | Назначение | Default |
-|------------|------------|---------|
-| `GEO_DB_PATH` | путь к `SxGeoCity.dat` | каталог geo установки |
-| `SXGEO_CITY_URL` | zip city-базы | официальный URL Sypex |
-| `SXGEO_INFO_URL` | zip TSV info | официальный URL Sypex |
-| `GEO_UPDATE_DIR` | каталог хранения | каталог geo установки |
+| Variable | Purpose | Default |
+|------------|---------|---------|
+| `GEO_DB_PATH` | path to `SxGeoCity.dat` | geo installation directory |
+| `SXGEO_CITY_URL` | city database zip | official Sypex URL |
+| `SXGEO_INFO_URL` | info TSV zip | official Sypex URL |
+| `GEO_UPDATE_DIR` | storage directory | geo installation directory |
 
 ---
 
 ## 4. Hierarchy cache
 
-Источники TSV (важно для генератора):
+TSV sources (important for generator):
 
-| Файл | Колонки (суть) |
+| File | Columns (essence) |
 |------|----------------|
 | `country.tsv` | id, iso, continent, name_ru, name_en, … |
 | `region.tsv` | id, region_iso, country_iso, name_ru, name_en, timezone |
 | `city.tsv` | id, region_id, name_ru, **name_en**, lat, lng, … |
 
-В `city.tsv` английское имя — **не** колонка русского имени (генератор берёт en-поле явно).
+In `city.tsv` the English name is **not** a Russian name column (generator takes the en-field explicitly).
 
-Артефакты на узле (логические имена):
+Node artifacts (logical names):
 
 - `SxGeoCity.dat` — IP lookup;
 - hierarchy JSON — dropdown;
-- `SxGeo_Info/` — TSV для пересборки;
-- `update.log` — лог обновлений.
+- `SxGeo_Info/` — TSV for rebuild;
+- `update.log` — update log.
 
-Обновление: timer (ориентир daily/monthly) или `POST /v1/admin/geo/update`. После замены `.dat` процесс Admin должен видеть новую базу (рестарт или hot-reload — по реализации узла).
+Update: timer (target daily/monthly) or `POST /v1/admin/geo/update`. After `.dat` replacement, the Admin process should see the new database (restart or hot-reload — per node implementation).
 
 ---
 
-## 5. Правила продукта
+## 5. Product rules
 
-1. Только серверный Sypex — **без** внешних geo API с клиента.
-2. Базу обновлять регулярно (не старше порядка месяца).
-3. Кэш на клиенте TTL 24 ч.
-4. Не запрашивать permission геолокации у пользователя.
-5. Пустой lookup — не ошибка UX: поля пустые.
-6. Не смешивать geo-prefs с полным сбросом приложения.
+1. Server-side Sypex only — **no** external geo APIs from client.
+2. Update database regularly (not older than about a month).
+3. Client cache TTL 24 h.
+4. Do not request geolocation permission from user.
+5. Empty lookup — not a UX error: fields are empty.
+6. Do not mix geo-prefs with full app reset.

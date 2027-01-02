@@ -8,8 +8,8 @@ from app.rag.engine import RAGEngine
 router = APIRouter(tags=["Chat"])
 logger = setup_logger("solagent.chat")
 
-# Один RAGEngine на процесс: эмбеддинги общие (singleton в engine),
-# кэшировать движок по домену больше не нужно.
+# One RAGEngine per process: embeddings are shared (singleton in engine),
+# caching engine by domain is no longer needed.
 _rag_engine: RAGEngine | None = None
 
 
@@ -22,8 +22,8 @@ def _get_rag_engine() -> RAGEngine:
 
 @router.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
-    """RAG retrieval endpoint (синхронный — FastAPI выполняет в threadpool,
-    чтобы тяжёлый encode/search не блокировал event loop)."""
+    """RAG retrieval endpoint (synchronous — FastAPI executes in threadpool,
+    so heavy encode/search do not block the event loop)."""
     logger.info(f"Chat request: domain={request.domain}, question={request.question[:50]}...")
 
     if not domain_exists(request.domain):

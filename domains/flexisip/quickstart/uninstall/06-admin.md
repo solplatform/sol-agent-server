@@ -1,4 +1,4 @@
-Шаг 6: Удаление — xmobile-admin
+Step 6: Uninstall — xmobile-admin
 
 ```bash
 sudo systemctl disable --now xmobile-admin 2>/dev/null || true

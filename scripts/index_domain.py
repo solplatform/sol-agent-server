@@ -18,17 +18,17 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from urllib.request import urlopen, Request
 
-# Добавить корень проекта в sys.path, чтобы работали импорты из app.*
+# Add project root to sys.path so imports from app.* work
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_PROJECT_ROOT))
 
 
 def _setup_domain_logger(domain_name: str) -> logging.Logger:
-    """Логгер домена: пишет в domains/{name}/logs/ingest.log.
+    """Domain logger: writes to domains/{name}/logs/ingest.log.
 
-    Propagate=True: сообщения также попадают в общий logs/app.log и консоль
-    (handlers корневого `solagent`), но без дублирования — своих console
-    handlers у доменного логгера нет.
+    Propagate=True: messages also go to the general logs/app.log and console
+    (handlers of the root `solagent`), but without duplication — the domain
+    logger has no console handlers of its own.
     """
     logger = logging.getLogger(f"solagent.ingest.{domain_name}")
     logger.setLevel(logging.DEBUG)
@@ -41,7 +41,7 @@ def _setup_domain_logger(domain_name: str) -> logging.Logger:
         "%(asctime)s - %(levelname)s - %(message)s"
     )
 
-    # Файл домена: domains/{name}/logs/ingest.log
+    # Domain file: domains/{name}/logs/ingest.log
     domain_path = _PROJECT_ROOT / "domains" / domain_name
     log_dir = domain_path / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -178,7 +178,7 @@ def main() -> int:
 
     from app.rag.engine import RAGEngine
 
-    # Определить список доменов
+    # Determine domain list
     if args.domain:
         domains = [args.domain]
     else:
@@ -190,7 +190,7 @@ def main() -> int:
     results_ok: list[str] = []
     results_fail: dict[str, str] = {}
 
-    # --- Предварительная проверка сервиса ---
+    # --- Pre-check of the service ---
     service_healthy = False
     if args.dry_run or args.skip_verify:
         global_logger.info("Health check skipped (--dry-run/--skip-verify)")
@@ -209,15 +209,15 @@ def main() -> int:
     for domain_name in domains:
         domain_path = _PROJECT_ROOT / "domains" / domain_name
 
-        # Проверить существование ДО создания логгера (logger создаёт
-        # папку logs/ через mkdir(parents=True), что исказит результат)
+        # Check existence BEFORE creating logger (logger creates
+        # logs/ folder via mkdir(parents=True), which would skew results)
         if not domain_path.exists():
             msg = f"Domain folder not found: {domain_name}"
             global_logger.error(msg)
             results_fail[domain_name] = msg
             continue
 
-        # Локальный логгер для домена (пишет в domains/{name}/logs/ingest.log)
+        # Local logger for domain (writes to domains/{name}/logs/ingest.log)
         domain_logger = _setup_domain_logger(domain_name)
 
         try:
@@ -232,7 +232,7 @@ def main() -> int:
                 results_ok.append(domain_name)
                 continue
 
-            # Реальная индексация (атомарная: см. engine.reindex_domain)
+            # Actual indexing (atomic: see engine.reindex_domain)
             t0 = time.time()
             result = engine.reindex_domain(domain_name)
             elapsed = time.time() - t0
@@ -244,7 +244,7 @@ def main() -> int:
                 f"{files} files -> {chunks} chunks in {elapsed:.2f}s"
             )
 
-            # --- Пост-индексная проверка: тестовый запрос к /api/chat ---
+            # --- Post-index verification: test query to /api/chat ---
             if args.skip_verify:
                 domain_logger.info("Verification skipped (--skip-verify)")
             elif not service_healthy:
@@ -284,7 +284,7 @@ def main() -> int:
             domain_logger.error(f"Failed to index '{domain_name}': {e}")
             results_fail[domain_name] = msg
 
-    # Сводка
+    # Summary
     global_logger.info(
         f"OK: {len(results_ok)} domains, "
         f"FAILED: {len(results_fail)} domains"
